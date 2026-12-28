@@ -9,7 +9,8 @@ export const TRACKS=[
  {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[70,280,450]},
  {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[50,200,350]},
  {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[50,200,350]},
- {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[70,280,450]}
+ {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[70,280,450]},
+ {id:"pawn",name:"Pawn Shop",icon:"₵",color:"#f6c77c",slots:5,unit:"card sales per visit",prices:[30,80,150]}
 ];
 export const UPGRADE_HELP={
  relic:"Adds 1 extra eligible relic offer per tier to the current shop and every future stock. If the relic pool is exhausted, fewer offers may appear.",
@@ -20,7 +21,8 @@ export const UPGRADE_HELP={
  premium:"Adds 1 extra premium offer per tier: an eligible Ultra Rare card or rare relic. No ordinary filler if the premium pool runs out.",
  reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
  reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
- workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same."
+ workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same.",
+ pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 5 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards and misprints are protected."
 };
 export function tierSummary(track,level,cap){
  const end=cap===0?"Disabled":level>=cap?"Fully upgraded":null;
@@ -44,7 +46,7 @@ export function upgradeOffer(run,track){
  return index<0?null:{index,item:run.shop[index]};
 }
 export function install(api,doc=document){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null;
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnPick=null,pawnPending=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -67,6 +69,14 @@ export function install(api,doc=document){
  #${MODAL} button.su-info:hover,#${MODAL} button.su-info:focus-visible,#${MODAL} button.su-info[aria-expanded=true]{background:#245366!important;border-color:#9deaff!important;color:#fff!important}
  #${MODAL} .su-help{grid-column:1/-1;font-size:13px;line-height:1.45;color:#d9eaf2;background:#0e2533;border:1px solid #456777;border-radius:6px;padding:10px 12px}
  #${MODAL} .su-help[hidden]{display:none!important}
+ #${MODAL} .su-pawn-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ #${MODAL} .su-pawn-search{width:min(440px,100%);padding:10px;color:#eef9ff;background:#132f40;border:1px solid #52768a;border-radius:6px;box-sizing:border-box}
+ #${MODAL} .su-pawn-list{max-height:min(48vh,430px);overflow:auto;display:grid;gap:5px;margin-top:12px}
+ #${MODAL} .su-pawn-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#132f40;border:1px solid #34596c;border-radius:5px}
+ #${MODAL} .su-pawn-row>span{min-width:0;overflow-wrap:anywhere}
+ #${MODAL} .su-pawn-row button{white-space:nowrap}
+ #${MODAL} .su-pawn-confirm{position:sticky;bottom:0;background:#102f3e;border:1px solid #75c9dc;border-radius:5px;padding:10px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ #${MODAL} .su-pawn-confirm strong{flex:1;min-width:180px}
  #${MODAL} .su-detail{font-size:12px;color:#afd0dc;line-height:1.4}
  #${MODAL} .su-progress{display:flex;gap:4px;margin-top:7px}
  #${MODAL} .su-pip{width:22px;height:5px;border-radius:2px;background:#344f5d}
@@ -117,8 +127,52 @@ export function install(api,doc=document){
  function upgradeInCart(run){
    return TRACKS.some(t=>{const offer=upgradeOffer(run,t.id);return offer&&(selected(run,offer)||(isTag(run)&&partner(run,offer.index)));});
  }
+ function pawnRows(run){
+   const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[], cards=api.content?.()?.cards||[];
+   const names=new Map(cards.map(c=>[c.id,c.name])), groups=new Map(), blocked=new Set(run.selected||[]);
+   for(const slot of run.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
+   for(let i=0;i<codes.length&&i<pool.length;i++){
+     const price=Number(codes[i]),cid=pool[i];if(blocked.has(i)||(price!==3&&price!==5))continue;
+     const key=cid+":"+price,old=groups.get(key);
+     groups.set(key,{index:i,cid,price,name:names.get(cid)||String(cid),count:(old?.count||0)+1});
+   }
+   return [...groups.values()].filter(row=>row.name.toLowerCase().includes(pawnSearch.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)||a.cid-b.cid);
+ }
+ function renderPawn(run){
+   const focus=doc.activeElement,searchFocused=focus?.hasAttribute?.("data-su-pawn-search");
+   const selection=searchFocused?[focus.selectionStart,focus.selectionEnd]:null;
+   const meta=run.shopPawnUI, ready=!!meta?.ready, nonce=meta?.nonce;
+   if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
+   if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
+   const rows=pawnRows(run),chosen=pawnPick&&rows.find(r=>r.index===pawnPick.index),visible=rows.slice(0,150);
+   const key=JSON.stringify(["pawn",run.gold,meta,pawnSearch,chosen?.index,!!pawnPending]);
+   if(key===lastKey)return;lastKey=key;
+   popup.querySelector("[data-su-content]").innerHTML=`
+    <div class="su-header"><h2>Pawn Shop</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
+    <p class="su-subtitle">Sell genuinely spare cards. Active and saved decks, signatures, golden cards and misprints are protected. Sales are permanent; rerolls do not reset the allowance.</p>
+    <div class="su-detail">${meta?.remaining??0} / ${meta?.cap??ownedLevel(run,"pawn")*5} sales remaining this shop visit${isTag(run)?" (shared team allowance)":""}.</div>
+    <div class="su-pawn-actions"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards" value="${esc(pawnSearch)}"><button type="button" data-su-pawn-back>Back to upgrades</button></div>
+    <div class="su-pawn-list">${!ready?"<p>Pawn Shop is unavailable right now, or the sale allowance is used.</p>":rows.length?visible.map(r=>`<div class="su-pawn-row"><span><strong>${esc(r.name)}</strong> · ${r.count} spare</span><button type="button" data-su-pawn-pick="${r.index}" ${pawnPending?"disabled":""}>Sell for ${r.price}</button></div>`).join(""):"<p>No eligible spare cards match.</p>"}</div>
+    ${rows.length>visible.length?`<p class="su-note">Showing ${visible.length} of ${rows.length} card types. Search to find more.</p>`:""}
+    ${chosen?`<div class="su-pawn-confirm"><strong>Sell ${esc(chosen.name)} permanently for ${chosen.price} coins?</strong><button type="button" data-su-pawn-confirm ${pawnPending?"disabled":""}>Confirm sale</button><button type="button" data-su-pawn-cancel>Cancel</button></div>`:""}
+    <div class="su-footer"><button type="button" data-su-close>Close</button></div>`;
+   if(searchFocused){const next=popup.querySelector("[data-su-pawn-search]");next?.focus({preventScroll:true});if(selection)next?.setSelectionRange(...selection)}
+ }
+ function sellPawn(run){
+   const meta=run?.shopPawnUI, choice=pawnPick;
+   if(!meta?.ready||!choice||choice.nonce!==meta.nonce||pawnPending)return;
+   if(!pawnRows(run).some(r=>r.index===choice.index))return;
+   const token=-(2**50)-meta.nonce*65536-choice.index;
+   if(!Number.isSafeInteger(token)||token<=-(2**51)||token>-(2**50))return;
+   const proxy=doc.createElement("button");proxy.type="button";proxy.hidden=true;proxy.dataset.index=String(token);
+   if(isTag(run))proxy.dataset.tag="relic-lock";else proxy.dataset.do="relic-lock";
+   doc.body.append(proxy);pawnPending={nonce:meta.nonce,until:Date.now()+3000};pawnPick=null;
+   try{proxy.click()}finally{proxy.remove()}
+   lastKey="";schedule();
+ }
  function renderPopup(){
    const run=runNow();if(!popup?.open||!run||!rootNow())return;
+   if(pawnOpen){renderPawn(run);return;}
    const btn=buyButton(run),total=btn?.querySelector("strong")?.textContent||"";
    const config=configFor(run,api.options),checkout=upgradeInCart(run)&&!!btn&&!btn.disabled;
    const data=TRACKS.map(t=>{const level=ownedLevel(run,t.id),offer=upgradeOffer(run,t.id),sel=!!offer&&selected(run,offer),other=!!offer&&partner(run,offer.index);
@@ -137,7 +191,7 @@ export function install(api,doc=document){
        <div class="su-title"><h3>${t.name} <span class="su-detail">Tier ${level}/${cap}</span></h3><button type="button" class="su-info" data-su-info="${t.id}" aria-label="About ${esc(t.name)}" aria-expanded="${helpTrack===t.id}" aria-controls="su-help-${t.id}" title="${esc(UPGRADE_HELP[t.id])}">i</button></div>
        <div class="su-detail">${esc(tierSummary(t,level,cap))}</div>
        <div class="su-progress" aria-hidden="true">${Array.from({length:cap},(_,i)=>i+1).map(n=>`<i class="su-pip ${n<=level?"on":""}"></i>`).join("")}</div></div>
-       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button>
+       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button>${t.id==="pawn"&&level>0?`<button type="button" data-su-pawn-open>Sell cards</button>`:""}
        <div class="su-help" id="su-help-${t.id}" ${helpTrack===t.id?"":"hidden"}>${esc(UPGRADE_HELP[t.id])}</div></section>`;
      }).join("")}</div>
      <p class="su-note">${isTag(run)?"Shared team upgrades. Add to the cart and both players press the normal Buy button.":"Add upgrades to the normal shop cart."} One tier per track per stock; next tiers appear after restocking. Checkout includes the entire shared cart when an upgrade is selected.</p>
@@ -149,12 +203,18 @@ export function install(api,doc=document){
    if(!popup){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
+       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-back")){pawnOpen=false;pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-cancel")){pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-confirm")){sellPawn(runNow());return}
+       if(target.dataset.suPawnPick!==undefined){const run=runNow();pawnPick={nonce:run?.shopPawnUI?.nonce,index:Number(target.dataset.suPawnPick)};lastKey="";renderPopup();return}
        if(target.dataset.suInfo){helpTrack=helpTrack===target.dataset.suInfo?null:target.dataset.suInfo;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-close")){popup.close();return}
        if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled||!upgradeInCart(runNow()))return;popup.close();btn.click();return}
        if(target.dataset.suTrack){const run=runNow(),offer=upgradeOffer(run,target.dataset.suTrack);if(offer)toggle(run,offer,selected(run,offer))}
      });
-     popup.addEventListener("close",()=>{lastKey="";helpTrack=null;if(timer){clearInterval(timer);timer=null}});
+     popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPick=null;lastKey="";renderPopup()}});
+     popup.addEventListener("close",()=>{lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}});
    }
    lastKey="";popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
  }

@@ -57,7 +57,7 @@ jobs:
         env:
           ASSET: ${{ steps.version.outputs.asset }}
         run: |
-          $expected = @("mod.json", "README.md", "code/main.js", "code/python/hooks.py", "code/python/rerolls.py", "code/python/reservation.py", "code/python/bargains.py", "code/python/special_stock.py")
+          $expected = @("mod.json", "README.md", "code/main.js", "code/python/hooks.py", "code/python/rerolls.py", "code/python/reservation.py", "code/python/bargains.py", "code/python/special_stock.py", "code/python/pawn.py")
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $env:ASSET).Path)
           try {

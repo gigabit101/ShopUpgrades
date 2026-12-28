@@ -13,6 +13,7 @@ A standalone Rogue Duelist 0.2.69 mod for solo and cooperative Tag runs. Adds a 
 | Reservation Desk | +1 reserved card or pack | 50 | 200 | 350 | — | — |
 | Reroll Pass | 10% off paid rerolls | 50 | 200 | 350 | — | — |
 | Pack Workshop | +1 card per ordinary booster | 70 | 280 | 450 | — | — |
+| Pawn Shop | +5 card sales per shop visit | 30 | 80 | 150 | — | — |
 
 All prices are coins at the default 100% price setting. By default each track has three tiers; tiers four and five are optional for the three original shelves. Upgrades are shared in Tag and persist for the current run, including rerolls and saved checkpoints. On purchase, the mod adds the new slots to the current shop without moving any existing cart indices. Future restocks include the purchased bonuses. One level of each upgrade is sold per stock, with the next tier offered after a reroll or next shop. The additional slots are stocked from available eligible native cards, relics and packs, using the game's filters/rarity and native prices; a depleted eligible pool may offer fewer items.
 
@@ -24,6 +25,7 @@ All prices are coins at the default 100% price setting. By default each track ha
 - **Reservation Desk:** use the lock button on a single or pack to reserve it through rerolls and subsequent shops. Preserves its advertised price and pack contents; buying or releasing it frees capacity. Invalid/over-limit products or products without a compatible stock slot may be released. The count is shared in Tag.
 - **Reroll Pass:** 10%, 20% or 30% off the native paid reroll price. Existing free rerolls remain free.
 - **Pack Workshop:** up to three extra distinct eligible cards in ordinary shop booster packs, drawn from their native pools. Already reserved or X-Rayed packs are frozen; forced/opponent packs, random seeded packs and authored multi-slot pack layouts are excluded. The shop badge shows the added quantity. Opening packs outside the shop is unchanged.
+- **Pawn Shop:** after buying the first tier, open Sell cards on the upgrade. Search spare physical copies, select Sell and confirm. Receive 3 coins (5 for Ultra Rares), with 5/10/15 sales per shop visit. Rerolls and reloading do not reset the limit. Active and saved deck cards, signature cards, golden cards and misprints cannot be sold. In Tag both players share the allowance and coins, but only sell their own spare copies. Selling permanently removes that copy; locked checkout, active trade, pending choices and a full wallet block sales.
 
 ### Installation and automatic updates
 

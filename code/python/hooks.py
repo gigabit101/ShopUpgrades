@@ -4,7 +4,7 @@ from functools import wraps
 from inspect import signature
 
 # Package import in-game; portable tests load this module as a package too.
-from . import rerolls, reservation, bargains, special_stock
+from . import rerolls, reservation, bargains, special_stock, pawn
 
 LEVELS = "shop_upgrades_levels"
 PREFIX = "shop_upgrades_"
@@ -24,6 +24,7 @@ TRACKS = {
     "reservation": ("Reservation Desk", 1, (50, 200, 350), "Each tier allows one card or booster reservation."),
     "reroll": ("Reroll Pass", 10, (50, 200, 350), "Each tier reduces paid rerolls by 10%."),
     "workshop": ("Pack Workshop", 1, (70, 280, 450), "Each tier adds one card to offered booster packs."),
+    "pawn": ("Pawn Shop", 5, (30, 80, 150), "Sell up to five more spare cards per shop visit."),
 }
 INSTALLED = False
 
@@ -55,7 +56,7 @@ def valid_upgrade_price(item, track, rank):
     if price in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}:
         return True
     # Honor old advertised tier-one costs, especially locked shared carts.
-    return (rank == 1 and "upgrade_price_version" not in item
+    return (rank == 1 and track != "pawn" and "upgrade_price_version" not in item
             and price in {max(1, (2 * TRACKS[track][2][0] * p + 50) // 100)
                           for p in PRICE_PERCENTS})
 
@@ -65,7 +66,7 @@ def reprice_first_tiers(items):
     changed = False
     for item in items:
         parsed = parse_offer(item)
-        if not parsed or parsed[1] != 1 or item.get("sold") or "upgrade_price_version" in item:
+        if not parsed or parsed[0] == "pawn" or parsed[1] != 1 or item.get("sold") or "upgrade_price_version" in item:
             continue
         track, rank = parsed
         if item.get("upgrade_track") != track or item.get("upgrade_rank") != rank:
@@ -117,7 +118,8 @@ def can_offer(run, track):
             and not (track == "relic" and run.get("challenge_level") == -1)
             and not (track == "reroll" and not rerolls.INSTALLED)
             and not (track == "reservation" and not reservation.INSTALLED)
-            and not (track == "workshop" and not bargains.install_workshop()))
+            and not (track == "workshop" and not bargains.install_workshop())
+            and not (track == "pawn" and not pawn.INSTALLED))
 
 
 def offer(track, rank, config=None):
@@ -241,7 +243,7 @@ def no_rows(run, items, count, rng):
 
 ROW_CREATORS = {"relic": relic_rows, "single": single_rows, "pack": pack_rows,
                 "reservation": no_rows, "reroll": no_rows, "workshop": bargains.workshop_rows,
-                "bargain": bargains.bargain_rows, "specialist": special_stock.specialist_rows, "premium": special_stock.premium_rows}
+                "bargain": bargains.bargain_rows, "specialist": special_stock.specialist_rows, "premium": special_stock.premium_rows, "pawn": no_rows}
 
 # Native actions are exported after cards_installed; attach only to known signatures.
 def ensure_runtime():
@@ -252,7 +254,11 @@ def ensure_runtime():
             reservation.ensure_runtime()
         bargains.install_workshop()
     except (ImportError, AttributeError, TypeError, ValueError):
-        return
+        pass
+    try:
+        pawn.ensure_runtime()
+    except (ImportError, AttributeError, TypeError, ValueError):
+        pass
 
 
 def missing_offers(run, items):
@@ -426,3 +432,4 @@ def on_cards_installed(game):
     INSTALLED = install_tag() and install_buy() and install_solo_resume()
     if INSTALLED:
         reservation.install()
+        pawn.install()

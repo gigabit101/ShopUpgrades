@@ -5,17 +5,22 @@ const app=document.getElementById("app");
 let run={history_mode:"solo",started_at:1,round:1,shop_rerolls:0,gold:420,character:0,shop:[]};
 const mk=(id,rank,price)=>({kind:"mod",id:"shop_upgrades_"+id+"_"+rank,upgrade_track:id,upgrade_rank:rank,price,sold:false});
 run.shop=[{kind:"artifact",id:"base",price:45,sold:false},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
-let picks=new Set(),tag=false,checkout=0;
+let picks=new Set(),tag=false,checkout=0,sales=0,lastTransport='';
 function render(){
  let total=[...new Set([...picks,...(tag?(run.shopUpgradesUI?.carts[1]||[]):[])])].reduce((s,i)=>s+run.shop[i].price,0);
  app.innerHTML='<div class="page shop-compact '+(tag?'tag-shop':'')+'"><div class="shop-layout"><div class="shop-stock">Native card shelf</div><aside><div class="shop-balance">'+run.gold+' coins</div>'+(tag?'':'<h3 class="mod-shop-heading">Specials</h3><div class="mod-shop-items">'+run.shop.map((x,i)=>x.kind==='mod'?'<div class="shop-product"><div data-shop-item="'+i+'"><button data-do="select-purchase" data-index="'+i+'" aria-checked="'+picks.has(i)+'">Native check</button></div></div>':'').join('')+'</div>')+'<button class="shop-buy" '+(tag?'data-tag="shop-lock" data-intent="buy"':'data-do="buy-selected"')+' '+(!total?'disabled':'')+'>BUY <strong>'+total+'</strong></button><div class="shop-reference-buttons"><button>Relics</button></div></aside></div></div>';
 }
 function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)return;const a=el.dataset.do||el.dataset.tag;
  if(a==="select"||a==="select-purchase"){const i=+el.dataset.index;if(picks.has(i))picks.delete(i);else picks.add(i);if(tag)run.shopUpgradesUI.carts[0]=[...picks];render();}
+ else if(a==="relic-lock"&&+el.dataset.index<=-(2**50)&&+el.dataset.index>-(2**51)){
+   const m=run.shopPawnUI, token=+el.dataset.index, idx=(-(2**50)-token)%65536;
+   if(run.selected.includes(idx)||m.codes[idx]==="0")throw Error("Protected sale attempt");
+   const price=+m.codes[idx];sales++;lastTransport=el.dataset.tag?"tag":"solo";
+   run.gold+=price;run.pool.splice(idx,1);run.selected=run.selected.map(j=>j-(j>idx));run.shopPawnUI={...m,nonce:m.nonce+1,codes:m.codes.slice(0,idx)+m.codes.slice(idx+1),remaining:m.remaining-1};render();}
  else if(a==="buy-selected"||a==="shop-lock"){checkout++;for(const i of picks){const row=run.shop[i];run.gold-=row.price;row.sold=true;run.shop_upgrades_levels??={};run.shop_upgrades_levels[row.upgrade_track]=row.upgrade_rank;}picks.clear();if(tag)run.shopUpgradesUI.carts[0]=[];render();}
 }
 document.addEventListener("click",activate,true);
-const api={state:()=>({run}),content:()=>({characters:[{}]})};
+const api={state:()=>({run}),content:()=>({characters:[{}],cards:[{id:100,name:"Spare Alpha"},{id:200,name:"Active Beta"},{id:300,name:"Ultra Gamma"}]})};
 render();install(api);
 const wait=()=>new Promise(r=>setTimeout(r,300));const expect=(value,msg)=>{if(!value)throw Error(msg)};
 try{
@@ -26,7 +31,7 @@ try{
  document.querySelector("[data-shop-upgrades-open]").click();
  await wait();expect(document.querySelector("dialog[open]"),"popup not open");
  expect(document.querySelector("[data-su-track=relic]").textContent.includes("100"),"incorrect price");
- expect(document.querySelectorAll("[data-su-info]").length===9,"missing upgrade info buttons");
+ expect(document.querySelectorAll("[data-su-info]").length===10,"missing upgrade info buttons");
  for(const item of document.querySelectorAll("[data-su-info]")){
    expect(item.title.length>50&&item.getAttribute("aria-controls"),"missing hover help");
  }
@@ -67,10 +72,10 @@ if(!browser) throw Error("Chromium not installed; set BROWSER_PATH.");
 const root=p.resolve(os.tmpdir()), dir=fs.mkdtempSync(p.join(root,"shop-upgrades-test-")),htmlFile=p.join(dir,"ui-test.html");
 try {
  fs.writeFileSync(htmlFile,'<html><meta charset="utf-8"><style>body{background:#142b36;color:#defaff;font:16px Arial}.shop-layout{display:flex;gap:20px}aside{background:#10202e;padding:20px}.shop-stock{flex:1;padding:40px;background:#39505c}</style><body><div id="app"></div><script type="module">'+code+'\n'+test+'</script></body></html>');
- const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=15000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
+ const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=26000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
  const match=result.stdout?.match(/<body[^>]*data-result="([^"]+)"/);
  if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error(match?.[1]||result.error||"Browser test failed: "+result.stderr);
- console.log("PASS solo and Tag cart controls, all nine help descriptions, click/focus/rerender, configured tiers and popup lifecycle");
+ console.log("PASS solo and Tag cart controls, all ten help descriptions and protected Pawn Shop sales, click/focus/rerender, configured tiers and popup lifecycle");
 } finally {
  const resolved=p.resolve(dir);
  if(p.dirname(resolved)===root&&p.basename(resolved).startsWith("shop-upgrades-test-"))fs.rmSync(resolved,{recursive:true,force:true});

@@ -47,11 +47,11 @@ class Upgrades(unittest.TestCase):
             self.assertFalse(su.resume_offers(run,[]))
 
     def test_first_tier_prices_and_legacy_migration(self):
-        expected={"relic":50,"single":30,"pack":40,"bargain":40,"specialist":55,"premium":70,"reservation":50,"reroll":50,"workshop":70}
+        expected={"relic":50,"single":30,"pack":40,"bargain":40,"specialist":55,"premium":70,"reservation":50,"reroll":50,"workshop":70,"pawn":30}
         self.assertEqual({k:su.upgrade_price(k,1,100) for k in su.TRACKS},expected)
         for percent in su.PRICE_PERCENTS:
-            new=[su.offer(k,1,{"percent":percent,"caps":dict.fromkeys(su.TRACKS,3)}) for k in su.TRACKS]
-            old=[{**x,"price":(2*expected[k]*percent+50)//100} for k,x in zip(su.TRACKS,new)]
+            new=[su.offer(k,1,{"percent":percent,"caps":dict.fromkeys(su.TRACKS,3)}) for k in su.TRACKS if k!="pawn"]
+            old=[{**x,"price":(2*expected[k]*percent+50)//100} for k,x in zip((k for k in su.TRACKS if k!="pawn"),new)]
             for x in old:x.pop("upgrade_price_version")
             sold={**old[0],"sold":True}
             later=su.offer("relic",2)
@@ -68,6 +68,43 @@ class Upgrades(unittest.TestCase):
         self.assertFalse(su.valid_upgrade_price(malformed,"relic",1))
         malformed.pop("upgrade_price_version")
         self.assertTrue(su.valid_upgrade_price(malformed,"relic",1))
+
+    def test_pawn_protected_copies_and_visit_limit(self):
+        pawn=su.pawn
+        cards={i:{"id":i,"sets":[{"rarity":"Ultra Rare"}] if i==3 else []} for i in range(1,8)}
+        native={"campaign":SimpleNamespace(BY_ID=cards),
+                "content":SimpleNamespace(fixed_deck=lambda r:False,MAX_COINS=9999),
+                "payment":SimpleNamespace(in_lp=lambda r:False),
+                "card_rarity":SimpleNamespace(ULTRA=set()),
+                "cursed_relics":SimpleNamespace(require_choice=lambda r:None)}
+        with patch.dict(sys.modules,native),patch.object(pawn,"INSTALLED",True):
+            r={"stage":"shop","loop":0,"round":3,"gold":20,"tag_seat":0,
+               "pool":[1,2,3,4,5,6,7,1,1,1,1,1],"selected":[1],
+               "deck_slots":[[[3,4]],None,None],"card_mods":{"4":[5,5]},
+               "guaranteed":[6],"golden_cards":[7],"new_cards_from":8,
+               su.LEVELS:{"pawn":1}}
+            q=pawn.view(r);self.assertEqual(q["codes"][:7],"3050000")
+            self.assertEqual(q["remaining"],5)
+            original=r["pool"][:]
+            for index in (1,3,4,5,6):
+                with self.assertRaises(ValueError):pawn.sell(r,pawn.token_for(r,q["codes"],index))
+            self.assertEqual(r["pool"],original)
+            token=pawn.token_for(r,q["codes"],0)
+            self.assertEqual(pawn.sell(r,token)["coins"],3)
+            self.assertEqual(r["pool"][r["selected"][0]],2)
+            self.assertEqual(r["deck_slots"],[[[2,4]],None,None])
+            self.assertEqual(r["card_mods"],{"3":[5,5]})
+            self.assertEqual(r["new_cards_from"],7)
+            with self.assertRaises(ValueError):pawn.sell(r,token)
+            q=pawn.view(r);self.assertEqual(pawn.sell(r,pawn.token_for(r,q["codes"],1))["coins"],5)
+            for _ in range(3):
+                q=pawn.view(r);index=q["codes"].index("3")
+                pawn.sell(r,pawn.token_for(r,q["codes"],index))
+            self.assertEqual(pawn.remaining(r),0)
+            r["shop_rerolls"]=6
+            self.assertFalse(pawn.view(r)["ready"])
+            r["round"]+=1
+            self.assertEqual(pawn.remaining(r),5)
 
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]
