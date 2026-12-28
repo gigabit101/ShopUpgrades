@@ -2,11 +2,19 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.3",
+      "date": "2026-12-28",
+      "notes": [
+        "Redesigned Pawn Shop as a responsive card gallery with artwork, spare counts, sort controls, paging, allowance bar and explicit sale confirmation.",
+        "Specialist Counter now matches dominant selected-deck archetypes: at least two selected cards and at least half the strongest family. One-off tech cards no longer qualify. Existing stock stays intact; new stock uses the corrected filter."
+      ]
+    },
     {
       "version": "1.2.2",
       "date": "2026-12-28",

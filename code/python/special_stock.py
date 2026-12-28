@@ -62,7 +62,12 @@ def _selected_codes(member):
             card = g.BY_ID.get(pool[index])
             if card:
                 counts.update(_codes(card))
-    return counts
+    # A single incidental tech card is not a deck theme. Keep archetypes with
+    # at least two selected copies and at least half the strongest family;
+    # genuine hybrid decks can still have multiple qualifying families.
+    strongest = max(counts.values(), default=0)
+    threshold = max(2, (strongest + 1) // 2)
+    return Counter({code: count for code, count in counts.items() if count >= threshold})
 
 
 def _team(run):

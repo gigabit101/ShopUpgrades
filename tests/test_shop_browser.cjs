@@ -1,7 +1,7 @@
 const fs=require("node:fs"), p=require("node:path"), os=require("node:os"), {spawnSync}=require("node:child_process"), {pathToFileURL}=require("node:url");
 const code=fs.readFileSync(p.join(__dirname,"../code/main.js"),"utf8");
 const test=`
-const app=document.getElementById("app");
+const app=document.getElementById("app");window.addEventListener("error",e=>document.body.dataset.error=e.message);
 let run={history_mode:"solo",started_at:1,round:1,shop_rerolls:0,gold:420,character:0,shop:[]};
 const mk=(id,rank,price)=>({kind:"mod",id:"shop_upgrades_"+id+"_"+rank,upgrade_track:id,upgrade_rank:rank,price,sold:false});
 run.shop=[{kind:"artifact",id:"base",price:45,sold:false,shop_upgrade_bonus:"bargain"},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
@@ -20,7 +20,9 @@ function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)re
  else if(a==="buy-selected"||a==="shop-lock"){checkout++;for(const i of picks){const row=run.shop[i];run.gold-=row.price;row.sold=true;run.shop_upgrades_levels??={};run.shop_upgrades_levels[row.upgrade_track]=row.upgrade_rank;}picks.clear();if(tag)run.shopUpgradesUI.carts[0]=[];render();}
 }
 document.addEventListener("click",activate,true);
-const api={state:()=>({run}),content:()=>({characters:[{}],cards:[{id:100,name:"Spare Alpha"},{id:200,name:"Active Beta"},{id:300,name:"Ultra Gamma"}]})};
+const pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKOcAAAAASUVORK5CYII=";
+const cards=[{id:100,name:"Spare Alpha",type:"Effect Monster"},{id:200,name:"Active Beta",type:"Trap Card"},{id:300,name:"Ultra Gamma",type:"Fusion Monster"},{id:400,name:"Saved Delta",type:"Spell Card"},...Array.from({length:51},(_,i)=>({id:501+i,name:"Zed "+String(i).padStart(2,"0"),type:"Normal Monster"}))];
+const api={state:()=>({run}),content:()=>({characters:[{}],cards}),asset:path=>path.includes("/300.jpg")?"bad-local-image.jpg":pixel};
 render();install(api);
 const wait=()=>new Promise(r=>setTimeout(r,300));const expect=(value,msg)=>{if(!value)throw Error(msg)};
 try{
@@ -70,10 +72,52 @@ try{
  document.querySelector("[data-su-track=single]").click();await wait();expect(picks.has(2),"Tag native selection proxy failed");
  expect(document.querySelector("[data-su-track=single]").textContent.includes("Remove"),"Tag selection state stale");
  document.querySelector("[data-su-buy]").click();await wait();expect(checkout===2&&run.shop_upgrades_levels.single===1,"Tag checkout did not use native button");
+ // Render a large collection in the actual Pawn Shop dialog. One protected
+ // active copy and one saved-deck copy must remain hidden even if quoted.
+ run.shop_upgrades_levels.pawn=1;
+ run.pool=[100,100,200,300,400,...cards.slice(4).map(c=>c.id)];
+ run.selected=[2];run.deck_slots=[[[4,400]]];
+ run.shopPawnUI={ready:true,nonce:31,cap:10,remaining:10,codes:"33353"+"3".repeat(51)};
+ run.shopUpgradesUI.carts=[[],[]];render();await wait();
+ document.querySelector("[data-shop-upgrades-open]").click();await wait();
+ document.querySelector("[data-su-pawn-open]").click();expect(document.querySelector("[data-su-pawn-gallery]"),"click did not switch to gallery");await wait();
+ const tiles=()=>[...document.querySelectorAll(".su-pawn-tile")];
+ expect(tiles().length===48,"gallery must page at 48 cards: "+tiles().length);
+ expect(tiles()[0].textContent.includes("Spare Alpha")&&tiles()[0].textContent.includes("2 spare"),"grouped copies not shown");
+ expect(!document.querySelector(".su-pawn-list").textContent.includes("Active Beta")&&!document.querySelector(".su-pawn-list").textContent.includes("Saved Delta"),"protected cards visible");
+ expect(tiles()[0].querySelector("img").getAttribute("src")===pixel,"mod asset resolver not used");
+ expect(tiles()[1].querySelector(".su-pawn-art").hasAttribute("data-su-no-art"),"failed artwork must fall back to placeholder");
+ const gallery=document.querySelector(".su-pawn-list");
+ expect(getComputedStyle(gallery).gridTemplateColumns.split(" ").length>=2,"gallery not responsive");
+ document.querySelector("[data-su-pawn-page='1']").click();await wait();
+ expect(tiles().length===5,"wrong second-page count");
+ document.querySelector("[data-su-pawn-page='-1']").click();await wait();
+ const sort=()=>document.querySelector("[data-su-pawn-sort]");
+ sort().value="price";sort().dispatchEvent(new Event("change",{bubbles:true}));await wait();
+ expect(tiles()[0].textContent.includes("Ultra Gamma"),"price sort failed");
+ const search=()=>document.querySelector("[data-su-pawn-search]");
+ search().focus();search().value="Spare Alpha";search().dispatchEvent(new Event("input",{bubbles:true}));await wait();
+ expect(tiles().length===1&&document.activeElement===search(),"search or focus not preserved");
+ tiles()[0].querySelector("button").click();await wait();
+ expect(sales===0&&document.querySelector("[data-su-pawn-confirm]"),"sale must require confirmation");
+ document.querySelector("[data-su-pawn-cancel]").click();await wait();
+ expect(sales===0&&!document.querySelector("[data-su-pawn-confirm]"),"cancel sold a card");
+ tiles()[0].querySelector("button").click();await wait();
+ run.shopPawnUI.nonce++;render();await wait();
+ expect(!document.querySelector("[data-su-pawn-confirm]"),"stale selection survived shared update");
+ tiles()[0].querySelector("button").click();await wait();
+ const goldBeforeSale=run.gold;
+ document.querySelector("[data-su-pawn-confirm]").click();await wait();
+ expect(sales===1&&lastTransport==="tag"&&run.gold===goldBeforeSale+3&&run.pool[run.selected[0]]===200&&tiles()[0].textContent.includes("1 spare"),"native Tag sale, deck or refreshed quantity failed");
+ expect(document.querySelector(".su-pawn-allowance").textContent.includes("9 / 10"),"allowance not updated");
+ expect(document.querySelector(".su-pawn-list").scrollHeight>=document.querySelector(".su-pawn-list").clientHeight,"gallery overflow invalid");
+ document.querySelector("[data-su-pawn-back]").click();await wait();
+ expect(!document.querySelector("dialog").hasAttribute("data-su-pawn-gallery"),"gallery width leaked into upgrades");
+ document.querySelector("[data-su-close]").click();await wait();
  document.querySelector("[data-shop-upgrades-open]").click();await wait();app.innerHTML="<div>Next duel</div>";await wait();
  expect(!document.querySelector("dialog[open]"),"stale popup across screens");
  document.body.dataset.result="PASS";
-}catch(e){document.body.dataset.result="FAIL: "+e.message}
+}catch(e){document.body.dataset.result="FAIL: "+e.stack}
 `;
 const browser=[process.env.BROWSER_PATH,process.platform==="win32"&&p.join(process.env["ProgramFiles(x86)"]||"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe"),"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].filter(Boolean).find(x=>fs.existsSync(x));
 if(!browser) throw Error("Chromium not installed; set BROWSER_PATH.");
@@ -82,7 +126,7 @@ try {
  fs.writeFileSync(htmlFile,'<html><meta charset="utf-8"><style>body{background:#142b36;color:#defaff;font:16px Arial}.shop-layout{display:flex;gap:20px}aside{background:#10202e;padding:20px}.shop-stock{flex:1;padding:40px;background:#39505c}</style><body><div id="app"></div><script type="module">'+code+'\n'+test+'</script></body></html>');
  const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=26000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
  const match=result.stdout?.match(/<body[^>]*data-result="([^"]+)"/);
- if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error(match?.[1]||result.error||"Browser test failed: "+result.stderr);
+ if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error((match?.[1]||result.error||"Browser test failed: "+result.stderr)+" "+result.stdout?.match(/data-error="([^"]+)"/)?.[1]);
  console.log("PASS solo and Tag cart controls, all ten help descriptions and protected Pawn Shop sales, click/focus/rerender, configured tiers and popup lifecycle");
 } finally {
  const resolved=p.resolve(dir);

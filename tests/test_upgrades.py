@@ -176,6 +176,41 @@ class Upgrades(unittest.TestCase):
             self.assertFalse(su.reservation.INSTALLED)
             self.assertFalse(su.pawn.INSTALLED)
 
+    def test_specialist_dominant_archetypes_per_seat(self):
+        sp=su.special_stock
+        # Ojama deck with Stratos and generic Fusion support, plus a real
+        # hybrid teammate. Unselected pool cards cannot influence themes.
+        cards={
+            1:{"id":1,"name":"Ojama Yellow","data":{"setcodes":[15]}},
+            2:{"id":2,"name":"Ojama Knight","data":{"setcodes":[15]}},
+            3:{"id":3,"name":"Elemental HERO Stratos","data":{"setcodes":[0x3008]}},
+            4:{"id":4,"name":"Polymerization","data":{"setcodes":[0x46]}},
+            5:{"id":5,"name":"Evil HERO Infernal Sniper","data":{"setcodes":[0x6008]}},
+            6:{"id":6,"name":"Harpie Lady","data":{"setcodes":[0x64]}},
+            7:{"id":7,"name":"Ojama Red","data":{"setcodes":[15]}},
+        }
+        a={"tag_seat":0,"pool":[1]*9+[2]*3+[3]+[4]*4+[5]*20,"selected":list(range(17))}
+        b={"tag_seat":1,"pool":[6]*6+[3]*4,"selected":list(range(10))}
+        native={"campaign":SimpleNamespace(BY_ID=cards),
+                "shop_rewards":SimpleNamespace(is_randomized=lambda c:False,is_core=lambda c,k:False)}
+        with patch.dict(sys.modules,native):
+            self.assertEqual(sp._selected_codes(a),{15:12})
+            self.assertEqual(sp._selected_codes(b),{0x64:6,8:4})
+            self.assertEqual(sp._selected_codes({"pool":[3],"selected":[0]}),{})
+            # A real hybrid can qualify; unrelated single-copy tech is never
+            # selected for seat zero, even when its ordinary weights are high.
+            options=[cards[i] for i in (5,6,7)]
+            with patch.object(sp,"_team",return_value=[a,b]), \
+                 patch.object(sp,"_candidate_cards",return_value=(options,{},dict.fromkeys([5,6,7],{0,1}))), \
+                 patch.object(sp,"_card_weights",return_value={5:1000,6:1000,7:1}), \
+                 patch.object(sp,"_row",side_effect=lambda r,c,b,rng,bonus:{"id":c["id"],sp.BONUS:bonus}), \
+                 patch.object(sp,"_without_identity",side_effect=lambda opts,c,b:[x for x in opts if x["id"]!=c["id"]]):
+                rows=sp.specialist_rows({"round":0},[],2,random.Random(5))
+                self.assertEqual(rows[0]["id"],7)
+                self.assertEqual(rows[0][sp.SPECIALIST_SEAT],0)
+                self.assertIn(rows[1]["id"],(5,6))
+                self.assertEqual(rows[1][sp.SPECIALIST_SEAT],1)
+
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]
         mod=SimpleNamespace(buy=native_buy)

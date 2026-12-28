@@ -17,7 +17,7 @@ export const UPGRADE_HELP={
  single:"Adds 2 extra eligible single-card offers per tier to the current shop and future stocks. The normal card and copy limits still apply.",
  pack:"Adds 1 extra booster pack offer per tier to the current shop and future stocks, where eligible packs are available.",
  bargain:"Adds 1 extra eligible card or relic offer per tier at 30% off its usual shop price. Bargain stock is marked in the shop.",
- specialist:"Adds 1 extra single-card offer per tier matching your selected deck's archetype. In Tag, the offers alternate between teammates when eligible matches exist; no unrelated filler.",
+ specialist:"Adds 1 extra single-card offer per tier matching the dominant archetypes in your selected deck. One-off tech cards do not qualify. In Tag, offers alternate between teammates when eligible matches exist; no unrelated filler.",
  premium:"Adds 1 extra premium offer per tier: an eligible Ultra Rare card or rare relic. No ordinary filler if the premium pool runs out.",
  reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
  reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
@@ -46,7 +46,7 @@ export function upgradeOffer(run,track){
  return index<0?null:{index,item:run.shop[index]};
 }
 export function install(api,doc=document){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnPick=null,pawnPending=null;
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -69,14 +69,37 @@ export function install(api,doc=document){
  #${MODAL} button.su-info:hover,#${MODAL} button.su-info:focus-visible,#${MODAL} button.su-info[aria-expanded=true]{background:#245366!important;border-color:#9deaff!important;color:#fff!important}
  #${MODAL} .su-help{grid-column:1/-1;font-size:13px;line-height:1.45;color:#d9eaf2;background:#0e2533;border:1px solid #456777;border-radius:6px;padding:10px 12px}
  #${MODAL} .su-help[hidden]{display:none!important}
- #${MODAL} .su-pawn-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
- #${MODAL} .su-pawn-search{width:min(440px,100%);padding:10px;color:#eef9ff;background:#132f40;border:1px solid #52768a;border-radius:6px;box-sizing:border-box}
- #${MODAL} .su-pawn-list{max-height:min(48vh,430px);overflow:auto;display:grid;gap:5px;margin-top:12px}
- #${MODAL} .su-pawn-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#132f40;border:1px solid #34596c;border-radius:5px}
- #${MODAL} .su-pawn-row>span{min-width:0;overflow-wrap:anywhere}
- #${MODAL} .su-pawn-row button{white-space:nowrap}
- #${MODAL} .su-pawn-confirm{position:sticky;bottom:0;background:#102f3e;border:1px solid #75c9dc;border-radius:5px;padding:10px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
- #${MODAL} .su-pawn-confirm strong{flex:1;min-width:180px}
+ #${MODAL}[data-su-pawn-gallery]{width:min(1120px,calc(100vw - 32px));scrollbar-color:#52768a #0c202c;scrollbar-width:thin}
+ #${MODAL}[data-su-pawn-gallery] [data-su-content]{display:flex;flex-direction:column;max-height:calc(100vh - 84px)}
+ #${MODAL}[data-su-pawn-gallery] [data-su-content]>:not(.su-pawn-list){flex:none}
+ #${MODAL}[data-su-pawn-gallery] .su-footer{position:static;margin-top:10px;padding:5px 0 0}
+ #${MODAL} .su-pawn-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+ #${MODAL} .su-pawn-search{flex:1;min-width:160px;padding:10px;color:#eef9ff;background:#132f40;border:1px solid #52768a;border-radius:6px;box-sizing:border-box;font:inherit}
+ #${MODAL} .su-pawn-sort{min-width:145px;padding:9px;color:#eef9ff;background:#132f40;border:1px solid #52768a;border-radius:6px;font:inherit}
+ #${MODAL} .su-pawn-allowance{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#122e3b;border:1px solid #34596c;border-radius:8px;padding:10px 13px}
+ #${MODAL} .su-pawn-allowance strong{font-size:18px;color:#9ae6f2}
+ #${MODAL} .su-pawn-meter{flex:0 1 180px;height:8px;border-radius:5px;background:#294758;overflow:hidden}
+ #${MODAL} .su-pawn-meter span{display:block;height:100%;background:#69d8c1;border-radius:5px}
+ #${MODAL} .su-pawn-list{flex:1 1 auto;min-height:80px;max-height:min(53vh,540px);overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));align-content:start;gap:10px;padding:3px 5px 6px 2px;scrollbar-color:#52768a #0c202c;scrollbar-width:thin}
+ #${MODAL} .su-pawn-tile{display:flex;flex-direction:column;min-width:0;gap:7px;padding:8px;background:#132f40;border:1px solid #34596c;border-radius:8px;text-align:center}
+ #${MODAL} .su-pawn-tile[data-su-chosen]{border-color:#8ce8ff;box-shadow:0 0 0 1px #8ce8ff;background:#194458}
+ #${MODAL} .su-pawn-art{position:relative;display:grid;place-items:center;aspect-ratio:59/86;border-radius:5px;background:#0a1c28;overflow:hidden}
+ #${MODAL} .su-pawn-art img{width:100%;height:100%;object-fit:contain;display:block;min-width:0;min-height:0;}
+ #${MODAL} .su-pawn-art .su-pawn-placeholder{display:none;position:absolute;inset:0;place-content:center;padding:10px;color:#9ebdce;font-size:13px;font-weight:600}
+ #${MODAL} .su-pawn-art[data-su-no-art] .su-pawn-placeholder{display:grid}
+ #${MODAL} .su-pawn-art[data-su-no-art] img{display:none}
+ #${MODAL} .su-pawn-count{position:absolute;top:5px;right:5px;background:#0b2535ef;border:1px solid #5d9eab;border-radius:5px;color:#d4f8fc;font-size:12px;font-weight:800;padding:3px 5px;z-index:1}
+ #${MODAL} .su-pawn-name{font-size:13px;line-height:1.25;min-height:2.5em;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;flex:1;color:#e6f4fa}
+ #${MODAL} .su-pawn-type{font-size:11px;color:#a2c2d0;line-height:1.3;overflow-wrap:anywhere}
+ #${MODAL} .su-pawn-tile button{width:100%;padding:8px 4px;white-space:normal;font-size:12px;min-height:35px;color:#ffe29a}
+ #${MODAL} .su-pawn-tile[data-su-ultra] button{border-color:#c5a961;background:#403722;color:#fff0b6}
+ #${MODAL} .su-pawn-empty{grid-column:1/-1;text-align:center;padding:28px 16px;color:#bad3de}
+ #${MODAL} .su-pawn-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#afcbd7;font-size:13px;margin-top:9px}
+ #${MODAL} .su-pawn-pagination div{display:flex;gap:6px}
+ #${MODAL} .su-pawn-confirm{position:static;background:#102f3e;border:1px solid #75c9dc;border-radius:8px;padding:10px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+ #${MODAL} .su-pawn-confirm strong{flex:1;min-width:160px}
+ #${MODAL} .su-pawn-confirm button[data-su-pawn-confirm]{color:#ffdfa0;border-color:#cbac60;background:#443722}
+ @media(max-width:600px){#${MODAL} .su-pawn-list{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}#${MODAL} .su-pawn-tile{padding:5px}#${MODAL} .su-pawn-meter{flex-basis:80px}#${MODAL} .su-pawn-sort{min-width:110px}#${MODAL} .su-pawn-toolbar{gap:6px}}
  #${MODAL} .su-detail{font-size:12px;color:#afd0dc;line-height:1.4}
  #${MODAL} .su-progress{display:flex;gap:4px;margin-top:7px}
  #${MODAL} .su-pip{width:22px;height:5px;border-radius:2px;background:#344f5d}
@@ -127,36 +150,72 @@ export function install(api,doc=document){
  function upgradeInCart(run){
    return TRACKS.some(t=>{const offer=upgradeOffer(run,t.id);return offer&&(selected(run,offer)||(isTag(run)&&partner(run,offer.index)));});
  }
+ function pawnArtwork(row){
+   const id=Number(row.cid);
+   if(!Number.isSafeInteger(id)||id<=0)return {src:"",fallback:""};
+   const full="assets/cards/"+id+".jpg", thumb="assets/cards-thumb/"+id+".jpg";
+   // Native code-mod asset resolver supports artwork from other installed mods.
+   // Prefer local game artwork, never fetch the card database's remote URLs.
+   let resolved=full;
+   try{resolved=api.asset?.(full)||full}catch{}
+   if(resolved!==full)return {src:resolved,fallback:""};
+   const own=row.card?.image;
+   if(typeof own==="string"&&(/^(blob:|data:image\/(?:png|jpeg|webp);base64,)/i.test(own)||/^assets\/cards\/[^/]+\.(?:jpg|png|webp)$/i.test(own)))
+     return {src:own,fallback:own===full?thumb:""};
+   return {src:full,fallback:thumb};
+ }
  function pawnRows(run){
    const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[], cards=api.content?.()?.cards||[];
-   const names=new Map(cards.map(c=>[c.id,c.name])), groups=new Map(), blocked=new Set(run.selected||[]);
-   for(const slot of run.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
+   const byId=new Map(cards.map(c=>[Number(c.id),c])), groups=new Map(), blocked=new Set(run?.selected||[]);
+   for(const slot of run?.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
    for(let i=0;i<codes.length&&i<pool.length;i++){
      const price=Number(codes[i]),cid=pool[i];if(blocked.has(i)||(price!==3&&price!==5))continue;
-     const key=cid+":"+price,old=groups.get(key);
-     groups.set(key,{index:i,cid,price,name:names.get(cid)||String(cid),count:(old?.count||0)+1});
+     const key=cid+":"+price,old=groups.get(key),card=byId.get(Number(cid));
+     groups.set(key,{index:old?.index??i,cid,price,card,name:card?.name||String(cid),count:(old?.count||0)+1});
    }
-   return [...groups.values()].filter(row=>row.name.toLowerCase().includes(pawnSearch.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)||a.cid-b.cid);
+   const byName=(a,b)=>a.name.localeCompare(b.name)||Number(a.cid)-Number(b.cid);
+   return [...groups.values()].filter(row=>row.name.toLowerCase().includes(pawnSearch.toLowerCase())).sort((a,b)=>{
+     if(pawnSort==="copies")return b.count-a.count||byName(a,b);
+     if(pawnSort==="price")return b.price-a.price||byName(a,b);
+     return byName(a,b);
+   });
  }
  function renderPawn(run){
+   popup.toggleAttribute("data-su-pawn-gallery",true);
    const focus=doc.activeElement,searchFocused=focus?.hasAttribute?.("data-su-pawn-search");
+   const sortFocused=focus?.hasAttribute?.("data-su-pawn-sort"),focusedPick=focus?.dataset?.suPawnPick;
    const selection=searchFocused?[focus.selectionStart,focus.selectionEnd]:null;
+   const scroll=popup.querySelector(".su-pawn-list")?.scrollTop||0;
    const meta=run.shopPawnUI, ready=!!meta?.ready, nonce=meta?.nonce;
    if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
    if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
-   const rows=pawnRows(run),chosen=pawnPick&&rows.find(r=>r.index===pawnPick.index),visible=rows.slice(0,150);
-   const key=JSON.stringify(["pawn",run.gold,meta,pawnSearch,chosen?.index,!!pawnPending]);
+   const rows=pawnRows(run),chosen=ready&&pawnPick&&rows.find(r=>r.index===pawnPick.index);
+   const perPage=48,pages=Math.max(1,Math.ceil(rows.length/perPage));
+   pawnPage=Math.min(pawnPage,pages-1);
+   const visible=rows.slice(pawnPage*perPage,(pawnPage+1)*perPage);
+   const cap=meta?.cap??ownedLevel(run,"pawn")*10,remaining=meta?.remaining??0;
+   const progress=cap?Math.max(0,Math.min(100,100*remaining/cap)):0;
+   const key=JSON.stringify(["pawn",run.gold,meta,pawnSearch,pawnSort,pawnPage,chosen?.index,!!pawnPending]);
    if(key===lastKey)return;lastKey=key;
    popup.querySelector("[data-su-content]").innerHTML=`
     <div class="su-header"><h2>Pawn Shop</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
-    <p class="su-subtitle">Sell genuinely spare cards. Active and saved decks, signatures, golden cards and misprints are protected. Sales are permanent; rerolls do not reset the allowance.</p>
-    <div class="su-detail">${meta?.remaining??0} / ${meta?.cap??ownedLevel(run,"pawn")*5} sales remaining this shop visit${isTag(run)?" (shared team allowance)":""}.</div>
-    <div class="su-pawn-actions"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards" value="${esc(pawnSearch)}"><button type="button" data-su-pawn-back>Back to upgrades</button></div>
-    <div class="su-pawn-list">${!ready?"<p>Pawn Shop is unavailable right now, or the sale allowance is used.</p>":rows.length?visible.map(r=>`<div class="su-pawn-row"><span><strong>${esc(r.name)}</strong> · ${r.count} spare</span><button type="button" data-su-pawn-pick="${r.index}" ${pawnPending?"disabled":""}>Sell for ${r.price}</button></div>`).join(""):"<p>No eligible spare cards match.</p>"}</div>
-    ${rows.length>visible.length?`<p class="su-note">Showing ${visible.length} of ${rows.length} card types. Search to find more.</p>`:""}
-    ${chosen?`<div class="su-pawn-confirm"><strong>Sell ${esc(chosen.name)} permanently for ${chosen.price} coins?</strong><button type="button" data-su-pawn-confirm ${pawnPending?"disabled":""}>Confirm sale</button><button type="button" data-su-pawn-cancel>Cancel</button></div>`:""}
+    <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards and misprints are protected. Rerolls do not reset your allowance.</p>
+    <div class="su-pawn-allowance"><div><strong>${remaining} / ${cap}</strong> sales remaining <span class="su-detail">${isTag(run)?"· Shared team allowance":"· This shop visit"}</span></div><div class="su-pawn-meter" role="progressbar" aria-label="Sales remaining" aria-valuenow="${remaining}" aria-valuemax="${cap}"><span style="width:${progress}%"></span></div></div>
+    <div class="su-pawn-toolbar"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards…" value="${esc(pawnSearch)}"><select data-su-pawn-sort class="su-pawn-sort" aria-label="Sort spare cards"><option value="name" ${pawnSort==="name"?"selected":""}>Name A–Z</option><option value="copies" ${pawnSort==="copies"?"selected":""}>Most spare copies</option><option value="price" ${pawnSort==="price"?"selected":""}>Highest sale price</option></select><button type="button" data-su-pawn-back>Back to upgrades</button></div>
+    <div class="su-pawn-list" aria-label="Eligible spare cards">${!ready?`<p class="su-pawn-empty">${remaining?"Finish the current checkout or choice before selling cards.":"You've used all available sales this shop visit."}</p>`:rows.length?visible.map(r=>{
+      const art=pawnArtwork(r),selected=chosen?.index===r.index;
+      return `<article class="su-pawn-tile" ${selected?"data-su-chosen":""} ${r.price===5?"data-su-ultra":""}>
+        <div class="su-pawn-art" ${!art.src?"data-su-no-art":""}><span class="su-pawn-placeholder">${esc(r.card?.type||"Card artwork unavailable")}</span>${art.src?`<img loading="lazy" decoding="async" draggable="false" src="${esc(art.src)}" data-su-art-fallback="${esc(art.fallback)}" alt="${esc(r.name)}">`:""}<span class="su-pawn-count">${r.count} spare</span></div>
+        <strong class="su-pawn-name">${esc(r.name)}</strong><span class="su-pawn-type">${esc(r.card?.type||"Card")}${r.price===5?" · Ultra Rare":""}</span>
+        <button type="button" data-su-pawn-pick="${r.index}" aria-label="Sell ${esc(r.name)} for ${r.price} coins" aria-pressed="${selected}" ${pawnPending?"disabled":""}>${selected?"Selected · ":"Sell · "}${r.price} coins</button></article>`
+    }).join(""):`<p class="su-pawn-empty">No eligible spare cards match your search.</p>`}</div>
+    ${ready?`<div class="su-pawn-pagination"><span>${rows.length.toLocaleString()} card types · ${rows.reduce((n,r)=>n+r.count,0).toLocaleString()} spare copies</span><div>${pages>1?`<button type="button" data-su-pawn-page="-1" ${pawnPage===0?"disabled":""}>Previous</button><span>Page ${pawnPage+1} / ${pages}</span><button type="button" data-su-pawn-page="1" ${pawnPage+1===pages?"disabled":""}>Next</button>`:""}</div></div>`:""}
+    ${chosen?`<div class="su-pawn-confirm"><strong>Sell one copy of ${esc(chosen.name)} permanently for ${chosen.price} coins?</strong><button type="button" data-su-pawn-confirm ${pawnPending?"disabled":""}>Confirm sale</button><button type="button" data-su-pawn-cancel>Cancel</button></div>`:""}
     <div class="su-footer"><button type="button" data-su-close>Close</button></div>`;
+   const grid=popup.querySelector(".su-pawn-list");if(grid)grid.scrollTop=scroll;
    if(searchFocused){const next=popup.querySelector("[data-su-pawn-search]");next?.focus({preventScroll:true});if(selection)next?.setSelectionRange(...selection)}
+   else if(sortFocused)popup.querySelector("[data-su-pawn-sort]")?.focus({preventScroll:true});
+   else if(focusedPick!==undefined)popup.querySelector(`[data-su-pawn-pick="${focusedPick}"]`)?.focus({preventScroll:true});
  }
  function sellPawn(run){
    const meta=run?.shopPawnUI, choice=pawnPick;
@@ -172,7 +231,7 @@ export function install(api,doc=document){
  }
  function renderPopup(){
    const run=runNow();if(!popup?.open||!run||!rootNow())return;
-   if(pawnOpen){renderPawn(run);return;}
+   if(pawnOpen){renderPawn(run);return;} popup.removeAttribute("data-su-pawn-gallery");
    const btn=buyButton(run),total=btn?.querySelector("strong")?.textContent||"";
    const config=configFor(run,api.options),checkout=upgradeInCart(run)&&!!btn&&!btn.disabled;
    const data=TRACKS.map(t=>{const level=ownedLevel(run,t.id),offer=upgradeOffer(run,t.id),sel=!!offer&&selected(run,offer),other=!!offer&&partner(run,offer.index);
@@ -203,8 +262,9 @@ export function install(api,doc=document){
    if(!popup){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
-       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-pawn-back")){pawnOpen=false;pawnPick=null;lastKey="";renderPopup();return}
+       if(target.dataset.suPawnPage!==undefined){pawnPage=Math.max(0,pawnPage+Number(target.dataset.suPawnPage));pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-pawn-cancel")){pawnPick=null;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-pawn-confirm")){sellPawn(runNow());return}
        if(target.dataset.suPawnPick!==undefined){const run=runNow();pawnPick={nonce:run?.shopPawnUI?.nonce,index:Number(target.dataset.suPawnPick)};lastKey="";renderPopup();return}
@@ -213,10 +273,12 @@ export function install(api,doc=document){
        if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled||!upgradeInCart(runNow()))return;popup.close();btn.click();return}
        if(target.dataset.suTrack){const run=runNow(),offer=upgradeOffer(run,target.dataset.suTrack);if(offer)toggle(run,offer,selected(run,offer))}
      });
-     popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPick=null;lastKey="";renderPopup()}});
-     popup.addEventListener("close",()=>{lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}});
+     popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
+     popup.addEventListener("change",e=>{if(e.target?.hasAttribute("data-su-pawn-sort")){pawnSort=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
+     popup.addEventListener("error",e=>{const img=e.target;if(!img?.matches?.("img[data-su-art-fallback]"))return;const fallback=img.dataset.suArtFallback;if(fallback){img.dataset.suArtFallback="";img.src=fallback}else img.closest(".su-pawn-art")?.setAttribute("data-su-no-art","")},true);
+     popup.addEventListener("close",()=>{if(popup.open)return;lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}});
    }
-   lastKey="";popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
+   lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
  }
  function badgeStock(root,run){
    for(const art of root.querySelectorAll(".product-art[data-shop-item]")){
