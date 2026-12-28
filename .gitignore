@@ -1,0 +1,9 @@
+dist/
+*.zip
+__pycache__/
+*.py[cod]
+test-browser-profile*/
+ui-test.html
+verify-native.cjs
+verify-ui.cjs
+verify-unit.cjs

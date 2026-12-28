@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "shop-upgrades",
+  "name": "Shop Upgrades",
+  "version": "1.0.0",
+  "author": "Gigabit101",
+  "description": "Buy permanent per-run expansions for the shop's relic, single-card and booster shelves. Solo and cooperative Tag.",
+  "separateSave": true,
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-28",
+      "notes": [
+        "Shop Upgrades popup: three upgrade tracks with three tiers each, expanding relic, single-card and booster shelves. Uses the native shared cart and both players' Buy confirmation in Tag."
+      ]
+    }
+  ],
+  "updateUrl": "https://github.com/gigabit101/ShopUpgrades"
+}

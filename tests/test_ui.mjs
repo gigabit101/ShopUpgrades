@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const src=readFileSync(new URL("../code/main.js",import.meta.url),"utf8");
+const {ownedLevel,upgradeOffer,TRACKS}=await import("data:text/javascript;base64,"+Buffer.from(src).toString("base64"));
+assert.equal(TRACKS.length,3);
+const run={shop_upgrades_levels:{relic:1},shop:[{kind:"artifact",id:"other"},{kind:"mod",id:"shop_upgrades_relic_2",upgrade_track:"relic",upgrade_rank:2,sold:false,price:200}]};
+assert.equal(ownedLevel(run,"relic"),1);
+assert.equal(upgradeOffer(run,"relic").index,1);
+assert.equal(upgradeOffer(run,"single"),null);
+run.shop[1].sold=true;assert.equal(upgradeOffer(run,"relic"),null);
+run.shop_upgrades_levels.relic=3;assert.equal(upgradeOffer(run,"relic"),null);
+console.log("PASS exact upgrade offer identity, level cap and sold-state handling");
