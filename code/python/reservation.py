@@ -161,8 +161,16 @@ def ensure_runtime():
     global INSTALLED
     import campaign
     from tag_campaign import TagCampaign
+    # Other mods can wrap Tag commands after cards_installed without copying
+    # functools.wraps metadata (e.g. Complete Collection fusion_setup).
+    # Reattach our token handler to the current public command, preserving
+    # delegation for every other action. Never advertise an unbound handler.
+    if not getattr(TagCampaign.apply, "_reservation_desk", False) and not install():
+        INSTALLED = False
+        return False
     original = getattr(campaign, "lock_relic", None)
     if not callable(original) or tuple(signature(original).parameters) != ("run", "index"):
+        INSTALLED = False
         return False
     if not getattr(original,"_reservation_desk",False):
         @wraps(original)

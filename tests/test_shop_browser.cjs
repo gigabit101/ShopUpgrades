@@ -4,11 +4,11 @@ const test=`
 const app=document.getElementById("app");
 let run={history_mode:"solo",started_at:1,round:1,shop_rerolls:0,gold:420,character:0,shop:[]};
 const mk=(id,rank,price)=>({kind:"mod",id:"shop_upgrades_"+id+"_"+rank,upgrade_track:id,upgrade_rank:rank,price,sold:false});
-run.shop=[{kind:"artifact",id:"base",price:45,sold:false},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
+run.shop=[{kind:"artifact",id:"base",price:45,sold:false,shop_upgrade_bonus:"bargain"},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
 let picks=new Set(),tag=false,checkout=0,sales=0,lastTransport='';
 function render(){
  let total=[...new Set([...picks,...(tag?(run.shopUpgradesUI?.carts[1]||[]):[])])].reduce((s,i)=>s+run.shop[i].price,0);
- app.innerHTML='<div class="page shop-compact '+(tag?'tag-shop':'')+'"><div class="shop-layout"><div class="shop-stock">Native card shelf</div><aside><div class="shop-balance">'+run.gold+' coins</div>'+(tag?'':'<h3 class="mod-shop-heading">Specials</h3><div class="mod-shop-items">'+run.shop.map((x,i)=>x.kind==='mod'?'<div class="shop-product"><div data-shop-item="'+i+'"><button data-do="select-purchase" data-index="'+i+'" aria-checked="'+picks.has(i)+'">Native check</button></div></div>':'').join('')+'</div>')+'<button class="shop-buy" '+(tag?'data-tag="shop-lock" data-intent="buy"':'data-do="buy-selected"')+' '+(!total?'disabled':'')+'>BUY <strong>'+total+'</strong></button><div class="shop-reference-buttons"><button>Relics</button></div></aside></div></div>';
+ app.innerHTML='<div class="page shop-compact '+(tag?'tag-shop':'')+'"><div class="shop-layout"><div class="shop-stock"><div class="shop-product" id="badge-tile"><div class="product-art" data-shop-item="0" style="position:relative;width:250px;height:300px"><button id="badge-checkbox" style="position:absolute;right:0;bottom:0;width:34px;height:32px">□</button></div></div></div><aside><div class="shop-balance">'+run.gold+' coins</div>'+(tag?'':'<h3 class="mod-shop-heading">Specials</h3><div class="mod-shop-items">'+run.shop.map((x,i)=>x.kind==='mod'?'<div class="shop-product"><div data-shop-item="'+i+'"><button data-do="select-purchase" data-index="'+i+'" aria-checked="'+picks.has(i)+'">Native check</button></div></div>':'').join('')+'</div>')+'<button class="shop-buy" '+(tag?'data-tag="shop-lock" data-intent="buy"':'data-do="buy-selected"')+' '+(!total?'disabled':'')+'>BUY <strong>'+total+'</strong></button><div class="shop-reference-buttons"><button>Relics</button></div></aside></div></div>';
 }
 function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)return;const a=el.dataset.do||el.dataset.tag;
  if(a==="select"||a==="select-purchase"){const i=+el.dataset.index;if(picks.has(i))picks.delete(i);else picks.add(i);if(tag)run.shopUpgradesUI.carts[0]=[...picks];render();}
@@ -26,6 +26,14 @@ const wait=()=>new Promise(r=>setTimeout(r,300));const expect=(value,msg)=>{if(!
 try{
  await wait();
  expect(document.querySelector("[data-shop-upgrades-open]"),"missing shop button");
+ const badge=document.querySelector("[data-su-stock-label]"), art=document.querySelector(".product-art"), check=document.querySelector("#badge-checkbox");
+ expect(badge&&badge.textContent.includes("Bargain")&&badge.textContent.includes("30%"),"missing bargain stock badge");
+ expect(parseFloat(getComputedStyle(badge).fontSize)>=13,"badge font is still too small");
+ expect(badge.getBoundingClientRect().right<=check.getBoundingClientRect().left,"full-width badge overlaps checkbox");
+ art.style.width="112px";await wait();
+ expect(badge.getBoundingClientRect().right<=check.getBoundingClientRect().left,"narrow badge overlaps checkbox");
+ expect(getComputedStyle(badge).pointerEvents==="none","badge intercepts clicks");
+ art.style.width="250px";await wait();
  expect(document.querySelectorAll("[data-shop-upgrades-hidden]").length===3,"only upgrades hidden");
  expect(!document.querySelector(".mod-shop-items").hasAttribute("data-shop-upgrades-hide-section"),"other mod's section hidden");
  document.querySelector("[data-shop-upgrades-open]").click();

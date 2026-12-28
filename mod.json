@@ -2,11 +2,19 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.1",
+      "notes": [
+        "Increased the size, contrast and weight of Bargain and other stock badges; leave space for the purchase checkbox.",
+        "Fixed Reservation Desk and Pawn Shop becoming permanently unavailable with Complete Collection. Missing offers return when reopening a saved shop or on restock without changing existing cart items."
+      ],
+      "date": "2026-12-28"
+    },
     {
       "version": "1.2.0",
       "date": "2026-12-28",

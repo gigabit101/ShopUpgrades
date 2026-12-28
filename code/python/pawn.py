@@ -205,8 +205,16 @@ def ensure_runtime():
     global INSTALLED, SOLO_VIEW
     import campaign
     from tag_campaign import TagCampaign
+    # A late compatibility wrapper may hide our flags while still delegating
+    # to the old methods. Rebind exactly once to the current entry points.
+    if (not getattr(TagCampaign.apply, "_shop_pawn", False)
+            or not getattr(TagCampaign.view, "_shop_pawn", False)):
+        if not install():
+            INSTALLED = False
+            return False
     action = getattr(campaign, "lock_relic", None)
     if not callable(action) or tuple(signature(action).parameters) != ("run","index"):
+        INSTALLED = False
         return False
     if not getattr(action,"_shop_pawn",False):
         @wraps(action)

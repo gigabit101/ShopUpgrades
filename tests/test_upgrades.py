@@ -106,6 +106,60 @@ class Upgrades(unittest.TestCase):
             r["round"]+=1
             self.assertEqual(pawn.remaining(r),5)
 
+    def test_late_tag_command_wrappers_restore_missing_offers(self):
+        class TagCampaign:
+            def apply(self, seat, action, value):
+                return (seat,action,value)
+            def sync(self):
+                pass
+            def view(self, seat):
+                return {"seat":seat}
+        def lock_relic(run,index):
+            return index
+        native={"campaign":SimpleNamespace(lock_relic=lock_relic),
+                "tag_campaign":SimpleNamespace(TagCampaign=TagCampaign),
+                "shop_rewards":SimpleNamespace(normalize_run=lambda run:None),
+                "content":SimpleNamespace(CHARACTERS=[{}]),
+                "payment":SimpleNamespace(in_lp=lambda r:False)}
+        with patch.dict(sys.modules,native),patch.object(su,"INSTALLED",True), \
+             patch.object(su.reservation,"INSTALLED",False),patch.object(su.pawn,"INSTALLED",False), \
+             patch.object(su.pawn,"SOLO_VIEW",False),patch.object(su.rerolls,"INSTALLED",True), \
+             patch.object(su.rerolls,"refresh"),patch.object(su.bargains,"install_workshop",return_value=True):
+            self.assertTrue(su.reservation.install())
+            self.assertTrue(su.pawn.install())
+            su.ensure_runtime()
+            self.assertTrue(su.reservation.INSTALLED and su.pawn.INSTALLED)
+            # Complete Collection installs these exact public signatures late,
+            # deliberately without functools.wraps metadata.
+            old_apply,old_view=TagCampaign.apply,TagCampaign.view
+            def command(self,seat,action,value):
+                if action=="external-fusion":
+                    return "external"
+                return old_apply(self,seat,action,value)
+            def view(self,seat):
+                return old_view(self,seat)
+            TagCampaign.apply,TagCampaign.view=command,view
+            self.assertFalse(getattr(TagCampaign.apply,"_shop_pawn",False))
+            run={"stage":"shop","character":0,"gold":415}
+            prev=[su.offer(k,1) for k in su.TRACKS if k not in ("pawn","reservation")]
+            stock=list(prev)
+            self.assertTrue(su.resume_offers(run,stock))
+            self.assertEqual(stock[:len(prev)],prev)
+            self.assertEqual([su.parse_offer(x) for x in stock[len(prev):]],[("reservation",1),("pawn",1)])
+            self.assertEqual(run["gold"],415)
+            apply,view=TagCampaign.apply,TagCampaign.view
+            self.assertTrue(su.reservation.INSTALLED and su.pawn.INSTALLED)
+            self.assertFalse(su.resume_offers(run,stock))
+            self.assertIs(TagCampaign.apply,apply)
+            self.assertIs(TagCampaign.view,view)
+            self.assertEqual(TagCampaign().apply(0,"external-fusion",None),"external")
+            self.assertEqual(TagCampaign().apply(1,"shop-cart",42),(1,"shop-cart",42))
+            # Unknown command signature must not advertise either feature.
+            TagCampaign.apply=lambda self, payload: payload
+            su.ensure_runtime()
+            self.assertFalse(su.reservation.INSTALLED)
+            self.assertFalse(su.pawn.INSTALLED)
+
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]
         mod=SimpleNamespace(buy=native_buy)

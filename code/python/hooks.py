@@ -250,8 +250,7 @@ def ensure_runtime():
     try:
         if not rerolls.INSTALLED:
             rerolls.install()
-        if not reservation.INSTALLED:
-            reservation.ensure_runtime()
+        reservation.ensure_runtime()
         bargains.install_workshop()
     except (ImportError, AttributeError, TypeError, ValueError):
         pass

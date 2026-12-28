@@ -50,7 +50,7 @@ export function install(api,doc=document){
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
- [data-su-stock-label]{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;padding:2px 5px;font-size:10px;font-weight:700;color:#f8e0a4;background:#0d2632e8;border:1px solid #a2a9a26b;border-radius:4px;z-index:2}
+ [data-su-stock-label]{position:absolute;bottom:3px;left:4px;right:38px;margin-inline:auto;width:max-content;max-width:calc(100% - 42px);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;padding:3px 7px;font-size:clamp(13px,1.15vw,15px);line-height:1.2;font-weight:800;letter-spacing:.1px;color:#ffe3a1;background:#0d2632f5;border:1px solid #d7b866;border-radius:5px;text-shadow:0 1px 2px #000;z-index:2}
  [${OPEN}]{white-space:nowrap;border:1px solid #4eaac6!important;color:#c7f4ff!important;background:#173443!important;font-weight:700;padding:6px 10px!important}
  #${MODAL}{width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 36px);overflow:auto;box-sizing:border-box;border:1px solid #52768a;border-radius:12px;padding:22px;background:#0d2632;color:#e6f4fa;box-shadow:0 20px 80px #000b;font:inherit}
  #${MODAL}::backdrop{background:rgba(0,9,15,.74)}
