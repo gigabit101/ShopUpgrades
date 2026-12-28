@@ -26,7 +26,7 @@ def _price(run, kind, base):
     return price(run, kind, base)
 
 
-def _codes(card):
+def _codes(card, wanted=None):
     """Native archetype family codes (upper four bits denote sub-archetypes)."""
     codes = set()
     for raw in card.get("data", {}).get("setcodes", ()):
@@ -34,7 +34,7 @@ def _codes(card):
             code = int(raw) & SETCODE_ARCHETYPE_BITS
         except (TypeError, ValueError):
             continue
-        if code:
+        if code and (wanted is None or code in wanted):
             codes.add(code)
     # The real game card list has legacy records without any setcode, e.g.
     # 74677422 Red-Eyes Black Dragon. Honor native exact core/support rules,
@@ -42,12 +42,12 @@ def _codes(card):
     import shop_rewards
     if not shop_rewards.is_randomized(card):
         for key, code in _NATIVE_CORE_FAMILIES.items():
-            if code not in codes and shop_rewards.is_core(card, key):
+            if (wanted is None or code in wanted) and code not in codes and shop_rewards.is_core(card, key):
                 codes.add(code)
         # The stock game groups Red-Eyes with Blue-Eyes in twin_eyes. Split
         # them here using its own named/quoted support matching convention.
         archetype = "Red-Eyes"
-        if archetype in card.get("name", "") or f'"{archetype}' in (card.get("desc") or ""):
+        if (wanted is None or 0x3B in wanted) and (archetype in card.get("name", "") or f'"{archetype}' in (card.get("desc") or "")):
             codes.add(0x3B)
     return codes
 
@@ -103,7 +103,7 @@ def _fits_bundle(member, cid, bundles, owned_counts):
     return True
 
 
-def _candidate_cards(run, items, team):
+def _candidate_cards(run, items, team, eligible=None):
     import campaign as g
     import random_cards
     import shop_rewards
@@ -124,6 +124,10 @@ def _candidate_cards(run, items, team):
     cards = []
     legal_for = {}
     for card in options:
+        # Theme/rarity filtering cannot affect eligibility for another card.
+        # Do it before the expensive native per-seat copy-limit queries.
+        if eligible is not None and not eligible(card):
+            continue
         cid = card["id"]
         keys = {shop_rewards.limit_key(c) for c in _bundle(cid, bundles)}
         if shop_rewards.limit_key(cid) in maxed or keys & stocked:
@@ -199,8 +203,10 @@ def specialist_rows(run, items, count, rng):
     themes = [_selected_codes(member) for member in team]
     if not any(themes):
         return []
-    options, bundles, legal_for = _candidate_cards(run, items, team)
-    codes = {card["id"]: _codes(card) for card in options}
+    wanted = set().union(*themes)
+    options, bundles, legal_for = _candidate_cards(
+        run, items, team, eligible=lambda c: bool(_codes(c, wanted)))
+    codes = {card["id"]: _codes(card, wanted) for card in options}
     affinity = [{card["id"]: sum(theme[code] for code in codes[card["id"]])
                  for card in options if seat in legal_for[card["id"]]}
                 for seat, theme in enumerate(themes)]
@@ -266,7 +272,7 @@ def premium_rows(run, items, count, rng):
     team = _team(run)
     if not team:
         return []
-    cards, bundles, _ = _candidate_cards(run, items, team)
+    cards, bundles, _ = _candidate_cards(run, items, team, eligible=_ultra)
     cards = [card for card in cards if _ultra(card)]
     weights = _card_weights(run, cards)
     cards = [card for card in cards if card["id"] in weights]

@@ -46,7 +46,7 @@ export function upgradeOffer(run,track){
  return index<0?null:{index,item:run.shop[index]};
 }
 export function install(api,doc=document){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null;
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null,pawnCardsRef=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -164,8 +164,8 @@ export function install(api,doc=document){
      return {src:own,fallback:own===full?thumb:""};
    return {src:full,fallback:thumb};
  }
- function pawnRows(run){
-   const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[], cards=api.content?.()?.cards||[];
+ function pawnRows(run,cards=api.content?.()?.cards||[]){
+   const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[];
    const byId=new Map(cards.map(c=>[Number(c.id),c])), groups=new Map(), blocked=new Set(run?.selected||[]);
    for(const slot of run?.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
    for(let i=0;i<codes.length&&i<pool.length;i++){
@@ -182,21 +182,26 @@ export function install(api,doc=document){
  }
  function renderPawn(run){
    popup.toggleAttribute("data-su-pawn-gallery",true);
+   const meta=run.shopPawnUI, ready=!!meta?.ready, nonce=meta?.nonce;
+   if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
+   if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
+   const cards=api.content?.()?.cards||[];
+   const fingerprint=()=>JSON.stringify(["pawn",run.gold,meta,run.pool,run.selected,run.deck_slots,pawnSearch,pawnSort,pawnPage,pawnPick?.index,!!pawnPending,cards.length]);
+   // The interval and native mutation observer both call renderPopup.
+   // No catalog map, grouping, layout reads or DOM rebuild for an unchanged view.
+   if(cards===pawnCardsRef&&fingerprint()===lastKey)return;
+   pawnCardsRef=cards;
    const focus=doc.activeElement,searchFocused=focus?.hasAttribute?.("data-su-pawn-search");
    const sortFocused=focus?.hasAttribute?.("data-su-pawn-sort"),focusedPick=focus?.dataset?.suPawnPick;
    const selection=searchFocused?[focus.selectionStart,focus.selectionEnd]:null;
    const scroll=popup.querySelector(".su-pawn-list")?.scrollTop||0;
-   const meta=run.shopPawnUI, ready=!!meta?.ready, nonce=meta?.nonce;
-   if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
-   if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
-   const rows=pawnRows(run),chosen=ready&&pawnPick&&rows.find(r=>r.index===pawnPick.index);
+   const rows=pawnRows(run,cards),chosen=ready&&pawnPick&&rows.find(r=>r.index===pawnPick.index);
    const perPage=48,pages=Math.max(1,Math.ceil(rows.length/perPage));
    pawnPage=Math.min(pawnPage,pages-1);
    const visible=rows.slice(pawnPage*perPage,(pawnPage+1)*perPage);
    const cap=meta?.cap??ownedLevel(run,"pawn")*10,remaining=meta?.remaining??0;
    const progress=cap?Math.max(0,Math.min(100,100*remaining/cap)):0;
-   const key=JSON.stringify(["pawn",run.gold,meta,pawnSearch,pawnSort,pawnPage,chosen?.index,!!pawnPending]);
-   if(key===lastKey)return;lastKey=key;
+   lastKey=fingerprint();
    popup.querySelector("[data-su-content]").innerHTML=`
     <div class="su-header"><h2>Pawn Shop</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
     <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards and misprints are protected. Rerolls do not reset your allowance.</p>

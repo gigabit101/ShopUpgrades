@@ -211,6 +211,38 @@ class Upgrades(unittest.TestCase):
                 self.assertIn(rows[1]["id"],(5,6))
                 self.assertEqual(rows[1][sp.SPECIALIST_SEAT],1)
 
+    def test_specialist_prefilter_preserves_eligibility(self):
+        sp=su.special_stock
+        cards=[{"id":1,"name":"Ojama","data":{"setcodes":[15]}},
+               {"id":2,"name":"HERO","data":{"setcodes":[0x3008]}},
+               {"id":3,"name":"Ojama candidate","data":{"setcodes":[15]}}]
+        team=[{"pool":[1,1,1]},{"pool":[]}]
+        calls=[]
+        def limit(run,cid):
+            calls.append(cid)
+            return 3
+        native={"campaign":SimpleNamespace(CARDS=cards),
+                "random_cards":SimpleNamespace(has_pool=lambda run:False),
+                "shop_rewards":SimpleNamespace(limit_key=lambda cid:cid,maxed_identities=lambda run:set(),
+                                               is_randomized=lambda c:False,is_core=lambda c,k:False),
+                "storage":SimpleNamespace(profile=lambda:{}),
+                "unlocks":SimpleNamespace(card_allowed=lambda c,p:True),
+                "campaign_expansion":SimpleNamespace(buys_cards=lambda r:True),
+                "approved_relics":SimpleNamespace(card_limit=limit)}
+        with patch.dict(sys.modules,native):
+            all_cards,bundles,legal=sp._candidate_cards({},[],team)
+            expected=[c for c in all_cards if sp._codes(c)&{15}]
+            expected_legal={c["id"]:legal[c["id"]] for c in expected}
+            calls.clear()
+            filtered,bundles,actual=sp._candidate_cards({},[],team,eligible=lambda c:bool(sp._codes(c,{15})))
+            self.assertEqual(filtered,expected)
+            self.assertEqual(actual,expected_legal)
+            self.assertNotIn(2,calls)
+            self.assertEqual(set(calls),{1,3})
+            self.assertEqual(actual[1],{1}) # seat zero already owns three copies
+            for c in cards:
+                self.assertEqual(sp._codes(c,{15}),sp._codes(c)&{15})
+
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]
         mod=SimpleNamespace(buy=native_buy)

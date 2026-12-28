@@ -86,6 +86,7 @@ try{
  expect(tiles()[0].textContent.includes("Spare Alpha")&&tiles()[0].textContent.includes("2 spare"),"grouped copies not shown");
  expect(!document.querySelector(".su-pawn-list").textContent.includes("Active Beta")&&!document.querySelector(".su-pawn-list").textContent.includes("Saved Delta"),"protected cards visible");
  expect(tiles()[0].querySelector("img").getAttribute("src")===pixel,"mod asset resolver not used");
+ const stableImage=tiles()[0].querySelector("img");await wait();await wait();expect(tiles()[0].querySelector("img")===stableImage,"idle gallery rebuilt artwork");
  expect(tiles()[1].querySelector(".su-pawn-art").hasAttribute("data-su-no-art"),"failed artwork must fall back to placeholder");
  const gallery=document.querySelector(".su-pawn-list");
  expect(getComputedStyle(gallery).gridTemplateColumns.split(" ").length>=2,"gallery not responsive");
