@@ -38,13 +38,36 @@ class Upgrades(unittest.TestCase):
             run={"stage":"shop","shop":[old],su.LEVELS:{"relic":4}}
             self.assertTrue(su.resume_offers(run,run["shop"]))
             self.assertIs(run["shop"][0],old)
-            self.assertEqual([(su.parse_offer(x),x["price"]) for x in run["shop"][1:]],[(("relic",5),400),(("pack",1),40)]+[((k,1),su.upgrade_price(k,1,50)) for k in su.TRACKS if k not in ("relic","single","pack")])
+            self.assertEqual([(su.parse_offer(x),x["price"]) for x in run["shop"][1:]],[(("relic",5),400),(("pack",1),20)]+[((k,1),su.upgrade_price(k,1,50)) for k in su.TRACKS if k not in ("relic","single","pack")])
             self.assertFalse(su.resume_offers(run,run["shop"]))
             run["shop"][1]["sold"]=True
             self.assertFalse(su.resume_offers(run,run["shop"]))
             self.assertEqual(su.levels(run)["relic"],4)
             run["stage"]="draft"
             self.assertFalse(su.resume_offers(run,[]))
+
+    def test_first_tier_prices_and_legacy_migration(self):
+        expected={"relic":50,"single":30,"pack":40,"bargain":40,"specialist":55,"premium":70,"reservation":50,"reroll":50,"workshop":70}
+        self.assertEqual({k:su.upgrade_price(k,1,100) for k in su.TRACKS},expected)
+        for percent in su.PRICE_PERCENTS:
+            new=[su.offer(k,1,{"percent":percent,"caps":dict.fromkeys(su.TRACKS,3)}) for k in su.TRACKS]
+            old=[{**x,"price":(2*expected[k]*percent+50)//100} for k,x in zip(su.TRACKS,new)]
+            for x in old:x.pop("upgrade_price_version")
+            sold={**old[0],"sold":True}
+            later=su.offer("relic",2)
+            stock=[{"kind":"single","id":123,"price":30},*old,sold,later]
+            original_ids=[x["id"] for x in stock]
+            self.assertTrue(all(su.valid_upgrade_price(x,x["upgrade_track"],1) for x in old))
+            self.assertTrue(su.reprice_first_tiers(stock))
+            self.assertEqual([x["id"] for x in stock],original_ids)
+            self.assertEqual([x["price"] for x in old],[x["price"] for x in new])
+            self.assertEqual(sold["price"],(2*expected["relic"]*percent+50)//100)
+            self.assertEqual(later["price"],200)
+            self.assertFalse(su.reprice_first_tiers(stock))
+        malformed={**su.offer("relic",1),"price":200}
+        self.assertFalse(su.valid_upgrade_price(malformed,"relic",1))
+        malformed.pop("upgrade_price_version")
+        self.assertTrue(su.valid_upgrade_price(malformed,"relic",1))
 
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]

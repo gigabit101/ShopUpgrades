@@ -2,11 +2,19 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "Gigabit101",
   "description": "Nine permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, improve booster packs, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.1.1",
+      "date": "2026-12-28",
+      "notes": [
+        "Added hover and expandable help to all nine shop upgrades, including exact effects, restrictions and clear Reroll Pass percentages. No changes to how purchases are processed.",
+        "All nine Tier 1 upgrade prices halved. Existing unsold Tier 1 offers are repriced when opening an uncommitted saved shop; later tiers, purchased upgrades and checked-out carts are unchanged."
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2026-12-28",

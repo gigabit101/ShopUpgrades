@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const src=readFileSync(new URL("../code/main.js",import.meta.url),"utf8");
-const {ownedLevel,upgradeOffer,TRACKS,configFor}=await import("data:text/javascript;base64,"+Buffer.from(src).toString("base64"));
+const {ownedLevel,upgradeOffer,TRACKS,configFor,UPGRADE_HELP,tierSummary}=await import("data:text/javascript;base64,"+Buffer.from(src).toString("base64"));
 assert.equal(TRACKS.length,9);
 const run={shop_upgrades_levels:{relic:1},shop:[{kind:"artifact",id:"other"},{kind:"mod",id:"shop_upgrades_relic_2",upgrade_track:"relic",upgrade_rank:2,sold:false,price:200}]};
 assert.equal(ownedLevel(run,"relic"),1);
@@ -18,3 +18,13 @@ run.shop.push({kind:"mod",id:"shop_upgrades_relic_5",upgrade_track:"relic",upgra
 assert.equal(upgradeOffer(run,"relic").index,2);
 assert.equal(ownedLevel({shop_upgrades_levels:{relic:99}},"relic"),5);
 console.log("PASS native options and extended tier caps");
+assert.deepEqual(Object.keys(UPGRADE_HELP).sort(),TRACKS.map(t=>t.id).sort());
+assert.ok(UPGRADE_HELP.bargain.includes("30%"));
+assert.ok(UPGRADE_HELP.reservation.includes("lock button"));
+assert.ok(UPGRADE_HELP.workshop.includes("random-seeded"));
+const reroll=TRACKS.find(t=>t.id==="reroll");
+assert.equal(tierSummary(reroll,1,3),"10% off paid rerolls · Next: 20% off");
+assert.equal(tierSummary(reroll,3,3),"30% off paid rerolls · Fully upgraded");
+console.log("PASS all nine upgrade help descriptions and exact percentage summaries");
+assert.deepEqual(Object.fromEntries(TRACKS.map(t=>[t.id,t.prices[0]])),{relic:50,single:30,pack:40,bargain:40,specialist:55,premium:70,reservation:50,reroll:50,workshop:70});
+console.log("PASS reduced first-tier costs");

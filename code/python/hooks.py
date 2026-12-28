@@ -13,16 +13,17 @@ UI = "shopUpgradesUI"
 MOD_ID = "shop-upgrades"
 MAX_TIERS = 5
 PRICE_PERCENTS = (25, 50, 75, 100, 125, 150, 200)
+PRICE_VERSION = 2
 TRACKS = {
-    "relic": ("Relic Shelf", 1, (100, 200, 350, 550, 800), "Each tier adds one relic slot."),
-    "single": ("Card Display", 2, (60, 120, 200, 300, 450), "Each tier adds two single-card slots."),
-    "pack": ("Booster Rack", 1, (80, 160, 260, 400, 600), "Each tier adds one booster-pack slot."),
-    "bargain": ("Bargain Bin", 1, (80, 160, 280), "Each tier adds a discounted extra card or relic."),
-    "specialist": ("Specialist Counter", 1, (110, 220, 360), "Each tier adds a deck-matched card slot."),
-    "premium": ("Premium Display", 1, (140, 280, 450), "Each tier adds a higher-rarity stock slot."),
-    "reservation": ("Reservation Desk", 1, (100, 200, 350), "Each tier allows one card or booster reservation."),
-    "reroll": ("Reroll Pass", 10, (100, 200, 350), "Each tier reduces paid rerolls by 10%."),
-    "workshop": ("Pack Workshop", 1, (140, 280, 450), "Each tier adds one card to offered booster packs."),
+    "relic": ("Relic Shelf", 1, (50, 200, 350, 550, 800), "Each tier adds one relic slot."),
+    "single": ("Card Display", 2, (30, 120, 200, 300, 450), "Each tier adds two single-card slots."),
+    "pack": ("Booster Rack", 1, (40, 160, 260, 400, 600), "Each tier adds one booster-pack slot."),
+    "bargain": ("Bargain Bin", 1, (40, 160, 280), "Each tier adds a discounted extra card or relic."),
+    "specialist": ("Specialist Counter", 1, (55, 220, 360), "Each tier adds a deck-matched card slot."),
+    "premium": ("Premium Display", 1, (70, 280, 450), "Each tier adds a higher-rarity stock slot."),
+    "reservation": ("Reservation Desk", 1, (50, 200, 350), "Each tier allows one card or booster reservation."),
+    "reroll": ("Reroll Pass", 10, (50, 200, 350), "Each tier reduces paid rerolls by 10%."),
+    "workshop": ("Pack Workshop", 1, (70, 280, 450), "Each tier adds one card to offered booster packs."),
 }
 INSTALLED = False
 
@@ -45,6 +46,38 @@ def settings():
 
 def upgrade_price(track, rank, percent):
     return max(1, (TRACKS[track][2][rank-1] * percent + 50) // 100)
+
+
+def valid_upgrade_price(item, track, rank):
+    price = item.get("price")
+    if type(price) is not int:
+        return False
+    if price in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}:
+        return True
+    # Honor old advertised tier-one costs, especially locked shared carts.
+    return (rank == 1 and "upgrade_price_version" not in item
+            and price in {max(1, (2 * TRACKS[track][2][0] * p + 50) // 100)
+                          for p in PRICE_PERCENTS})
+
+
+def reprice_first_tiers(items):
+    """Migrate only old unsold tier-one offers; never modify purchased rows."""
+    changed = False
+    for item in items:
+        parsed = parse_offer(item)
+        if not parsed or parsed[1] != 1 or item.get("sold") or "upgrade_price_version" in item:
+            continue
+        track, rank = parsed
+        if item.get("upgrade_track") != track or item.get("upgrade_rank") != rank:
+            continue
+        for percent in PRICE_PERCENTS:
+            old = max(1, (2 * TRACKS[track][2][0] * percent + 50) // 100)
+            if type(item.get("price")) is int and item["price"] == old:
+                item["price"] = upgrade_price(track, rank, percent)
+                item["upgrade_price_version"] = PRICE_VERSION
+                changed = True
+                break
+    return changed
 
 
 def levels(run):
@@ -92,7 +125,7 @@ def offer(track, rank, config=None):
     name, slots, prices, description = TRACKS[track]
     return dict(kind="mod", id=offer_id(track, rank), name=f"{name} {rank}/{config['caps'][track]}",
                 text=description + " Permanent for this run.", price=upgrade_price(track, rank, config["percent"]),
-                sold=False, upgrade_track=track, upgrade_rank=rank)
+                sold=False, upgrade_track=track, upgrade_rank=rank, upgrade_price_version=PRICE_VERSION)
 
 
 def price(run, kind, base):
@@ -229,7 +262,7 @@ def missing_offers(run, items):
             and not any(parsed and parsed[0] == track for parsed in map(parse_offer, items))]
 
 
-def resume_offers(run, items):
+def resume_offers(run, items, reprice=True):
     # Append only. No reroll, RNG, purchase, or change to existing cart indices.
     if not INSTALLED or run.get("stage") != "shop" or not isinstance(items, list):
         return False
@@ -241,8 +274,9 @@ def resume_offers(run, items):
             bargains.apply_workshop(run, items, levels(run)["workshop"])
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         return False
+    changed = reprice_first_tiers(items) if reprice else False
     items.extend(rows)
-    return bool(rows)
+    return bool(rows) or changed
 
 
 def on_shop_stocked(run, items, rng):
@@ -292,8 +326,7 @@ def install_buy():
         if (run.get("stage") != "shop" or item.get("sold") or not can_offer(run, track)
                 or rank != owned[track] + 1
                 # Already stocked offers keep their advertised price when options change.
-                or type(item.get("price")) is not int
-                or item["price"] not in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}
+                or not valid_upgrade_price(item, track, rank)
                 or item.get("upgrade_rank") != rank or item.get("upgrade_track") != track
                 or run.get("gold", 0) < item["price"]
                 or not any(it is item for it in run.get("shop", []))):
@@ -327,7 +360,9 @@ def install_tag():
         @wraps(restore)
         def shared_restore(cls, data):
             self = restore(data)
-            if self.phase == "shop" and resume_offers(self.players[0], self.shared.get("shop")):
+            # Preserve prices if either player already has a cart or lock.
+            unlocked = not any(self.shopping.get("carts", ())) and not any(self.shopping.get("locks", ()))
+            if self.phase == "shop" and resume_offers(self.players[0], self.shared.get("shop"), reprice=unlocked):
                 self.sync()
             return self
         shared_restore._shop_upgrades = True

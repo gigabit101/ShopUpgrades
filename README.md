@@ -4,15 +4,15 @@ A standalone Rogue Duelist 0.2.69 mod for solo and cooperative Tag runs. Adds a 
 
 | Upgrade | Each tier | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Relic Shelf | +1 relic slot | 100 | 200 | 350 | 550 | 800 |
-| Card Display | +2 single-card slots | 60 | 120 | 200 | 300 | 450 |
-| Booster Rack | +1 booster pack | 80 | 160 | 260 | 400 | 600 |
-| Bargain Bin | +1 discounted card/relic slot | 80 | 160 | 280 | — | — |
-| Specialist Counter | +1 archetype-matched single | 110 | 220 | 360 | — | — |
-| Premium Display | +1 Ultra card/rare relic slot | 140 | 280 | 450 | — | — |
-| Reservation Desk | +1 reserved card or pack | 100 | 200 | 350 | — | — |
-| Reroll Pass | 10% off paid rerolls | 100 | 200 | 350 | — | — |
-| Pack Workshop | +1 card per ordinary booster | 140 | 280 | 450 | — | — |
+| Relic Shelf | +1 relic slot | 50 | 200 | 350 | 550 | 800 |
+| Card Display | +2 single-card slots | 30 | 120 | 200 | 300 | 450 |
+| Booster Rack | +1 booster pack | 40 | 160 | 260 | 400 | 600 |
+| Bargain Bin | +1 discounted card/relic slot | 40 | 160 | 280 | — | — |
+| Specialist Counter | +1 archetype-matched single | 55 | 220 | 360 | — | — |
+| Premium Display | +1 Ultra card/rare relic slot | 70 | 280 | 450 | — | — |
+| Reservation Desk | +1 reserved card or pack | 50 | 200 | 350 | — | — |
+| Reroll Pass | 10% off paid rerolls | 50 | 200 | 350 | — | — |
+| Pack Workshop | +1 card per ordinary booster | 70 | 280 | 450 | — | — |
 
 All prices are coins at the default 100% price setting. By default each track has three tiers; tiers four and five are optional for the three original shelves. Upgrades are shared in Tag and persist for the current run, including rerolls and saved checkpoints. On purchase, the mod adds the new slots to the current shop without moving any existing cart indices. Future restocks include the purchased bonuses. One level of each upgrade is sold per stock, with the next tier offered after a reroll or next shop. The additional slots are stocked from available eligible native cards, relics and packs, using the game's filters/rarity and native prices; a depleted eligible pool may offer fewer items.
 
@@ -33,11 +33,11 @@ Push a version tag matching `mod.json` (for example, `v1.0.0`) to run the regres
 
 ### Mod options
 
-Open **Options…** beside Shop Upgrades in the game's Mods menu. Choose a global upgrade price multiplier (25%, 50%, 75%, 100%, 125%, 150% or 200%) and a separate maximum for each shelf (disabled or 1–5 tiers for the original shelves; disabled or 1–3 for new services). Existing purchased tiers never disappear if the limit is lowered. Newly stocked offers use the selected settings, while already stocked offers retain their advertised prices. Restart the game to apply changes. Both Tag players must use matching options.
+Open **Options…** beside Shop Upgrades in the game's Mods menu. Choose a global upgrade price multiplier (25%, 50%, 75%, 100%, 125%, 150% or 200%) and a separate maximum for each shelf (disabled or 1–5 tiers for the original shelves; disabled or 1–3 for new services). Existing purchased tiers never disappear if the limit is lowered. Newly stocked offers use the selected settings, while already stocked offers retain their advertised prices. Upgrading to 1.1.1 halves previously stocked unsold Tier 1 prices when reopening a shop without a pending shared cart or lock; existing selections retain their advertised prices. Restart the game to apply changes. Both Tag players must use matching options.
 
 ### How to buy
 1. Install the ZIP using the game's Mods menu, trust the code, enable and restart. Both Tag players need the same version enabled and in the same mod order.
-2. Open Shop upgrades while in a shop. Add desired tiers to the existing cart.
+2. Open Shop upgrades while in a shop. Hover the info button or click it to expand the details for each upgrade. Add desired tiers to the existing cart.
 3. Click Checkout cart when an upgrade is selected by either player, or use the regular Buy button. Tag uses the normal native shared-cart approval and both players must press Buy. All selected cart items use the same checkout.
 4. Purchased tiers are displayed in the popup; new slots are shown in the regular shelves.
 

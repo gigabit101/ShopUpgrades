@@ -26,6 +26,23 @@ try{
  document.querySelector("[data-shop-upgrades-open]").click();
  await wait();expect(document.querySelector("dialog[open]"),"popup not open");
  expect(document.querySelector("[data-su-track=relic]").textContent.includes("100"),"incorrect price");
+ expect(document.querySelectorAll("[data-su-info]").length===9,"missing upgrade info buttons");
+ for(const item of document.querySelectorAll("[data-su-info]")){
+   expect(item.title.length>50&&item.getAttribute("aria-controls"),"missing hover help");
+ }
+ const bargain=()=>document.querySelector("[data-su-info=bargain]");
+ bargain().focus();bargain().click();await wait();
+ expect(!document.querySelector("#su-help-bargain").hidden&&document.querySelector("#su-help-bargain").textContent.includes("30%"),"bargain help not shown");
+ expect(picks.size===0&&checkout===0,"info click selected a shop product");
+ expect(document.activeElement===bargain(),"keyboard focus lost after help opens");
+ run.gold=421;render();await wait();
+ expect(!document.querySelector("#su-help-bargain").hidden&&document.activeElement===bargain(),"help or focus lost on native render");
+ document.querySelector("[data-su-info=reroll]").click();await wait();
+ expect(document.querySelector("#su-help-bargain").hidden&&!document.querySelector("#su-help-reroll").hidden,"help panels did not switch");
+ expect(document.querySelector("[data-su-info=reroll]").closest(".su-card").textContent.includes("Next: 10% off"),"incorrect reroll percentage");
+ document.querySelector("[data-su-info=reroll]").click();await wait();
+ expect(document.querySelector("#su-help-reroll").hidden,"help not collapsible");
+ run.gold=420;render();await wait();
  document.querySelector("[data-su-track=relic]").click();await wait();expect(picks.has(1),"solo native cart not selected");
  expect(document.querySelector("[data-su-track=relic]").textContent.includes("Remove"),"selection state stale");
  document.querySelector("[data-su-buy]").click();await wait();
@@ -53,7 +70,7 @@ try {
  const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=15000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
  const match=result.stdout?.match(/<body[^>]*data-result="([^"]+)"/);
  if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error(match?.[1]||result.error||"Browser test failed: "+result.stderr);
- console.log("PASS solo and Tag native cart controls, partner normal/upgrade selections, configured tiers and popup lifecycle");
+ console.log("PASS solo and Tag cart controls, all nine help descriptions, click/focus/rerender, configured tiers and popup lifecycle");
 } finally {
  const resolved=p.resolve(dir);
  if(p.dirname(resolved)===root&&p.basename(resolved).startsWith("shop-upgrades-test-"))fs.rmSync(resolved,{recursive:true,force:true});

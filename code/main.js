@@ -1,16 +1,32 @@
 // Presentation only. Every purchase uses a native cart item and native checkout.
 const KEY="shop_upgrades_levels", PREFIX="shop_upgrades_", UI="shopUpgradesUI";
 export const TRACKS=[
- {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[100,200,350,550,800]},
- {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[60,120,200,300,450]},
- {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[80,160,260,400,600]},
- {id:"bargain",name:"Bargain Bin",icon:"◇",color:"#f3bc72",slots:1,unit:"discounted slots",prices:[80,160,280]},
- {id:"specialist",name:"Specialist Counter",icon:"◎",color:"#7adcd0",slots:1,unit:"deck-matched slots",prices:[110,220,360]},
- {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[140,280,450]},
- {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[100,200,350]},
- {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[100,200,350]},
- {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[140,280,450]}
+ {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[50,200,350,550,800]},
+ {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[30,120,200,300,450]},
+ {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[40,160,260,400,600]},
+ {id:"bargain",name:"Bargain Bin",icon:"◇",color:"#f3bc72",slots:1,unit:"discounted slots",prices:[40,160,280]},
+ {id:"specialist",name:"Specialist Counter",icon:"◎",color:"#7adcd0",slots:1,unit:"deck-matched slots",prices:[55,220,360]},
+ {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[70,280,450]},
+ {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[50,200,350]},
+ {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[50,200,350]},
+ {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[70,280,450]}
 ];
+export const UPGRADE_HELP={
+ relic:"Adds 1 extra eligible relic offer per tier to the current shop and every future stock. If the relic pool is exhausted, fewer offers may appear.",
+ single:"Adds 2 extra eligible single-card offers per tier to the current shop and future stocks. The normal card and copy limits still apply.",
+ pack:"Adds 1 extra booster pack offer per tier to the current shop and future stocks, where eligible packs are available.",
+ bargain:"Adds 1 extra eligible card or relic offer per tier at 30% off its usual shop price. Bargain stock is marked in the shop.",
+ specialist:"Adds 1 extra single-card offer per tier matching your selected deck's archetype. In Tag, the offers alternate between teammates when eligible matches exist; no unrelated filler.",
+ premium:"Adds 1 extra premium offer per tier: an eligible Ultra Rare card or rare relic. No ordinary filler if the premium pool runs out.",
+ reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
+ reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
+ workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same."
+};
+export function tierSummary(track,level,cap){
+ const end=cap===0?"Disabled":level>=cap?"Fully upgraded":null;
+ if(track.id==="reroll")return `${level*10}% off paid rerolls${end?" · "+end:` · Next: ${(level+1)*10}% off`}`;
+ return `+${level*track.slots} ${track.unit} active${end?" · "+end:` · Next: +${(level+1)*track.slots} total`}`;
+}
 const OPEN="data-shop-upgrades-open", TILE="data-shop-upgrades-hidden", SECTION="data-shop-upgrades-hide-section", MODAL="shop-upgrades-dialog";
 const esc=x=>String(x??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[m]);
 const PERCENTS=[25,50,75,100,125,150,200];
@@ -28,7 +44,7 @@ export function upgradeOffer(run,track){
  return index<0?null:{index,item:run.shop[index]};
 }
 export function install(api,doc=document){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="";
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -45,6 +61,12 @@ export function install(api,doc=document){
  #${MODAL} .su-card button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
  #${MODAL} .su-icon{font:700 24px system-ui;display:grid;place-items:center;width:48px;height:48px;border:1px solid currentColor;border-radius:9px;background:#0e2330}
  #${MODAL} h3{margin:0 0 4px;font-size:16px}
+ #${MODAL} .su-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #${MODAL} .su-title h3{min-width:0}
+ #${MODAL} button.su-info{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;padding:0!important;border-radius:50%!important;border:1px solid #629bac!important;background:#11303e!important;color:#bdeaf7!important;font:700 14px/1 system-ui!important;clip-path:none!important;text-transform:none!important;box-shadow:none!important;align-self:flex-start}
+ #${MODAL} button.su-info:hover,#${MODAL} button.su-info:focus-visible,#${MODAL} button.su-info[aria-expanded=true]{background:#245366!important;border-color:#9deaff!important;color:#fff!important}
+ #${MODAL} .su-help{grid-column:1/-1;font-size:13px;line-height:1.45;color:#d9eaf2;background:#0e2533;border:1px solid #456777;border-radius:6px;padding:10px 12px}
+ #${MODAL} .su-help[hidden]{display:none!important}
  #${MODAL} .su-detail{font-size:12px;color:#afd0dc;line-height:1.4}
  #${MODAL} .su-progress{display:flex;gap:4px;margin-top:7px}
  #${MODAL} .su-pip{width:22px;height:5px;border-radius:2px;background:#344f5d}
@@ -103,32 +125,36 @@ export function install(api,doc=document){
       const cap=Math.max(level,config.caps[t.id],offer?.item.upgrade_rank||0);
       const nextPrice=level<t.prices.length?Math.max(1,Math.floor((t.prices[level]*config.percent+50)/100)):0;
       return {t,level,cap,nextPrice,offer,sel,other,enabled:canSelect(run,offer,sel)};});
-   const fingerprint=JSON.stringify([run.gold,total,checkout,config,data.map(d=>[d.level,d.cap,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks]);
+   const fingerprint=JSON.stringify([run.gold,total,checkout,config,helpTrack,data.map(d=>[d.level,d.cap,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks]);
    if(fingerprint===lastKey)return;lastKey=fingerprint;
+   const focused=doc.activeElement?.dataset?.suInfo;
    popup.querySelector("[data-su-content]").innerHTML=`
      <div class="su-header"><h2>Shop upgrades</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
      <p class="su-subtitle">Permanent for this run. Purchased slots appear now and remain on future shops and rerolls.</p>
      <div class="su-grid">${data.map(({t,level,cap,nextPrice,offer,sel,other,enabled})=>{
        const label=cap===0?"Disabled":level>=cap?"Maximum":other?"Partner selected":sel?"Remove from cart":offer?`${offer.item.price} coins${enabled?" · Add":""}`:`${nextPrice} coins · Next stock`;
        return `<section class="su-card"><span class="su-icon" style="color:${t.color}">${t.icon}</span><div>
-       <h3>${t.name} <span class="su-detail">Tier ${level}/${cap}</span></h3>
-       <div class="su-detail">+${level*t.slots}${t.id==="reroll"?"":" "}${t.unit} active${level<cap?` · Next: +${(level+1)*t.slots} total`:cap===0?" · Disabled":" · Fully upgraded"}</div>
+       <div class="su-title"><h3>${t.name} <span class="su-detail">Tier ${level}/${cap}</span></h3><button type="button" class="su-info" data-su-info="${t.id}" aria-label="About ${esc(t.name)}" aria-expanded="${helpTrack===t.id}" aria-controls="su-help-${t.id}" title="${esc(UPGRADE_HELP[t.id])}">i</button></div>
+       <div class="su-detail">${esc(tierSummary(t,level,cap))}</div>
        <div class="su-progress" aria-hidden="true">${Array.from({length:cap},(_,i)=>i+1).map(n=>`<i class="su-pip ${n<=level?"on":""}"></i>`).join("")}</div></div>
-       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button></section>`;
+       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button>
+       <div class="su-help" id="su-help-${t.id}" ${helpTrack===t.id?"":"hidden"}>${esc(UPGRADE_HELP[t.id])}</div></section>`;
      }).join("")}</div>
      <p class="su-note">${isTag(run)?"Shared team upgrades. Add to the cart and both players press the normal Buy button.":"Add upgrades to the normal shop cart."} One tier per track per stock; next tiers appear after restocking. Checkout includes the entire shared cart when an upgrade is selected.</p>
      <div class="su-footer"><button type="button" data-su-close>Close</button><button type="button" class="su-checkout" data-su-buy ${!checkout?"disabled":""}>Checkout cart${checkout&&total?" · "+esc(total):""}</button></div>`;
+   if(focused)popup.querySelector(`[data-su-info="${focused}"]`)?.focus({preventScroll:true});
  }
  function open(){
    if(popup?.open||!rootNow())return;
    if(!popup){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
+       if(target.dataset.suInfo){helpTrack=helpTrack===target.dataset.suInfo?null:target.dataset.suInfo;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-close")){popup.close();return}
        if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled||!upgradeInCart(runNow()))return;popup.close();btn.click();return}
        if(target.dataset.suTrack){const run=runNow(),offer=upgradeOffer(run,target.dataset.suTrack);if(offer)toggle(run,offer,selected(run,offer))}
      });
-     popup.addEventListener("close",()=>{lastKey="";if(timer){clearInterval(timer);timer=null}});
+     popup.addEventListener("close",()=>{lastKey="";helpTrack=null;if(timer){clearInterval(timer);timer=null}});
    }
    lastKey="";popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
  }
