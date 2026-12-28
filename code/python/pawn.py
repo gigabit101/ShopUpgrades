@@ -49,7 +49,7 @@ def eligible_state(run):
 
 
 def protected(run):
-    """Physical copies referenced by a deck, signature, golden card or misprint are not for sale."""
+    """Protect deck copies, signatures, golden cards, misprints and all positively marked card IDs."""
     pool = run.get("pool") or []
     protect = set(run.get("selected") or [])
     for slot in run.get("deck_slots") or []:
@@ -66,11 +66,16 @@ def protected(run):
     golden = set(run.get("golden_cards") or [])
     if run.get("golden_card") is not None: golden.add(run["golden_card"])
     faulty = run.get("faulty") or {}
+    # Native star/Marked Yes is +1, cross/Marked No is -1. Marks belong
+    # to this player's character/run and cover every copy of a card ID.
+    marks = run.get("card_marks") or {}
+    if not isinstance(marks, dict):
+        raise ValueError("Invalid card marks; reopen the Pawn Shop.")
     for index, cid in enumerate(pool):
         if guaranteed[cid] > 0:
             protect.add(index)
             guaranteed[cid] -= 1
-        if cid in golden or str(cid) in faulty:
+        if cid in golden or str(cid) in faulty or marks.get(str(cid), marks.get(cid)) in (1, "1"):
             protect.add(index)
     return protect
 
@@ -107,7 +112,7 @@ def nonce(run, codes):
     data = [run.get("started_at"), run.get("tag_seat"), visit(run), used(run),
             run.get("pool"), run.get("selected"), run.get("deck_slots"),
             run.get("card_mods"), run.get("faulty"), run.get("guaranteed"),
-            run.get("golden_card"), run.get("golden_cards"), codes]
+            run.get("golden_card"), run.get("golden_cards"), run.get("card_marks"), codes]
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return int.from_bytes(sha256(raw.encode()).digest()[:5], "big") % NONCES
 
@@ -249,7 +254,7 @@ def ensure_runtime():
                 answer = dispatch(raw)
                 try:
                     request = json.loads(raw)
-                    if request.get("action") not in ("toggle","auto","deselect-all","deck-load","deck-slots"):
+                    if request.get("action") not in ("toggle","auto","deselect-all","deck-load","deck-slots","mark"):
                         return answer
                     result = json.loads(answer)
                     payload = view(getattr(backend, "run", None))

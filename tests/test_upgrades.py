@@ -106,6 +106,35 @@ class Upgrades(unittest.TestCase):
             r["round"]+=1
             self.assertEqual(pawn.remaining(r),10)
 
+    def test_pawn_starred_cards_all_copies_and_stale_quotes(self):
+        pawn=su.pawn
+        cards={i:{"id":i,"sets":[]} for i in (100,200,300)}
+        native={"campaign":SimpleNamespace(BY_ID=cards),
+                "content":SimpleNamespace(fixed_deck=lambda r:False,MAX_COINS=9999),
+                "payment":SimpleNamespace(in_lp=lambda r:False),
+                "card_rarity":SimpleNamespace(ULTRA=set()),
+                "cursed_relics":SimpleNamespace(require_choice=lambda r:None)}
+        with patch.dict(sys.modules,native),patch.object(pawn,"INSTALLED",True):
+            r={"stage":"shop","round":3,"gold":20,"pool":[100,100,200,300],
+               "selected":[],"card_marks":{"200":-1},su.LEVELS:{"pawn":1}}
+            q=pawn.view(r);self.assertEqual(q["codes"],"3333")
+            token=pawn.token_for(r,q["codes"],1)
+            r["card_marks"]["100"]=1
+            marked=pawn.view(r);self.assertEqual(marked["codes"],"0033")
+            self.assertNotEqual(marked["nonce"],q["nonce"])
+            for i in (0,1):
+                with self.assertRaises(ValueError):pawn.sell(r,pawn.token_for(r,marked["codes"],i))
+            with self.assertRaises(ValueError):pawn.sell(r,token)
+            self.assertEqual(r["pool"],[100,100,200,300])
+            self.assertEqual(r["gold"],20)
+            # Crossed/Marked No is not a favourite, and remains sellable.
+            self.assertEqual(pawn.sell(r,pawn.token_for(r,marked["codes"],2))["coins"],3)
+            self.assertEqual(r["card_marks"],{"100":1,"200":-1})
+            r["card_marks"].pop("100")
+            self.assertEqual(pawn.view(r)["codes"],"333")
+            r["card_marks"]="invalid"
+            self.assertFalse(pawn.view(r)["ready"])
+
     def test_pawn_double_allowance_saved_usage_and_max_tier(self):
         pawn=su.pawn
         for tier in range(4):

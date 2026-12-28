@@ -99,6 +99,12 @@ try{
  const search=()=>document.querySelector("[data-su-pawn-search]");
  search().focus();search().value="Spare Alpha";search().dispatchEvent(new Event("input",{bubbles:true}));await wait();
  expect(tiles().length===1&&document.activeElement===search(),"search or focus not preserved");
+ // Mark a grouped type as a favourite while its old sale quote is still visible.
+ tiles()[0].querySelector("button").click();await wait();
+ run.card_marks={"100":1};render();await wait();
+ expect(tiles().length===0&&!document.querySelector("[data-su-pawn-confirm]"),"favourite or stale confirmation still visible");
+ run.card_marks={"100":-1};render();await wait();
+ expect(tiles().length===1&&tiles()[0].textContent.includes("2 spare")&&!document.querySelector("[data-su-pawn-confirm]"),"crossed mark should not protect spare cards or restore stale selection");
  tiles()[0].querySelector("button").click();await wait();
  expect(sales===0&&document.querySelector("[data-su-pawn-confirm]"),"sale must require confirmation");
  document.querySelector("[data-su-pawn-cancel]").click();await wait();

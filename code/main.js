@@ -22,7 +22,7 @@ export const UPGRADE_HELP={
  reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
  reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
  workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same.",
- pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 10 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards and misprints are protected."
+ pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 10 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards, misprints and starred favourites are protected."
 };
 export function tierSummary(track,level,cap){
  const end=cap===0?"Disabled":level>=cap?"Fully upgraded":null;
@@ -169,7 +169,7 @@ export function install(api,doc=document){
    const byId=new Map(cards.map(c=>[Number(c.id),c])), groups=new Map(), blocked=new Set(run?.selected||[]);
    for(const slot of run?.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
    for(let i=0;i<codes.length&&i<pool.length;i++){
-     const price=Number(codes[i]),cid=pool[i];if(blocked.has(i)||(price!==3&&price!==5))continue;
+     const price=Number(codes[i]),cid=pool[i];if(blocked.has(i)||Number(run?.card_marks?.[cid])===1||(price!==3&&price!==5))continue;
      const key=cid+":"+price,old=groups.get(key),card=byId.get(Number(cid));
      groups.set(key,{index:old?.index??i,cid,price,card,name:card?.name||String(cid),count:(old?.count||0)+1});
    }
@@ -186,7 +186,7 @@ export function install(api,doc=document){
    if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
    if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
    const cards=api.content?.()?.cards||[];
-   const fingerprint=()=>JSON.stringify(["pawn",run.gold,meta,run.pool,run.selected,run.deck_slots,pawnSearch,pawnSort,pawnPage,pawnPick?.index,!!pawnPending,cards.length]);
+   const fingerprint=()=>JSON.stringify(["pawn",run.gold,meta,run.pool,run.selected,run.deck_slots,run.card_marks,pawnSearch,pawnSort,pawnPage,pawnPick?.index,!!pawnPending,cards.length]);
    // The interval and native mutation observer both call renderPopup.
    // No catalog map, grouping, layout reads or DOM rebuild for an unchanged view.
    if(cards===pawnCardsRef&&fingerprint()===lastKey)return;
@@ -196,6 +196,7 @@ export function install(api,doc=document){
    const selection=searchFocused?[focus.selectionStart,focus.selectionEnd]:null;
    const scroll=popup.querySelector(".su-pawn-list")?.scrollTop||0;
    const rows=pawnRows(run,cards),chosen=ready&&pawnPick&&rows.find(r=>r.index===pawnPick.index);
+   if(pawnPick&&!chosen)pawnPick=null;
    const perPage=48,pages=Math.max(1,Math.ceil(rows.length/perPage));
    pawnPage=Math.min(pawnPage,pages-1);
    const visible=rows.slice(pawnPage*perPage,(pawnPage+1)*perPage);
@@ -204,7 +205,7 @@ export function install(api,doc=document){
    lastKey=fingerprint();
    popup.querySelector("[data-su-content]").innerHTML=`
     <div class="su-header"><h2>Pawn Shop</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
-    <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards and misprints are protected. Rerolls do not reset your allowance.</p>
+    <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards, misprints and starred favourites are protected. Rerolls do not reset your allowance.</p>
     <div class="su-pawn-allowance"><div><strong>${remaining} / ${cap}</strong> sales remaining <span class="su-detail">${isTag(run)?"· Shared team allowance":"· This shop visit"}</span></div><div class="su-pawn-meter" role="progressbar" aria-label="Sales remaining" aria-valuenow="${remaining}" aria-valuemax="${cap}"><span style="width:${progress}%"></span></div></div>
     <div class="su-pawn-toolbar"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards…" value="${esc(pawnSearch)}"><select data-su-pawn-sort class="su-pawn-sort" aria-label="Sort spare cards"><option value="name" ${pawnSort==="name"?"selected":""}>Name A–Z</option><option value="copies" ${pawnSort==="copies"?"selected":""}>Most spare copies</option><option value="price" ${pawnSort==="price"?"selected":""}>Highest sale price</option></select><button type="button" data-su-pawn-back>Back to upgrades</button></div>
     <div class="su-pawn-list" aria-label="Eligible spare cards">${!ready?`<p class="su-pawn-empty">${remaining?"Finish the current checkout or choice before selling cards.":"You've used all available sales this shop visit."}</p>`:rows.length?visible.map(r=>{
