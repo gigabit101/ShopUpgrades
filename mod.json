@@ -2,11 +2,18 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.6",
+      "date": "2026-12-28",
+      "notes": [
+        "Fixed missing Pawn Shop artwork for cards supplied by Complete Collection and other mods that use the game's lazy card-image registry. Native and local fallback artwork remain supported."
+      ]
+    },
     {
       "version": "1.2.5",
       "date": "2026-12-28",

@@ -22,8 +22,8 @@ function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)re
 document.addEventListener("click",activate,true);
 const pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKOcAAAAASUVORK5CYII=";
 const cards=[{id:100,name:"Spare Alpha",type:"Effect Monster"},{id:200,name:"Active Beta",type:"Trap Card"},{id:300,name:"Ultra Gamma",type:"Fusion Monster"},{id:400,name:"Saved Delta",type:"Spell Card"},...Array.from({length:51},(_,i)=>({id:501+i,name:"Zed "+String(i).padStart(2,"0"),type:"Normal Monster"}))];
-const api={state:()=>({run}),content:()=>({characters:[{}],cards}),asset:path=>path.includes("/300.jpg")?"bad-local-image.jpg":pixel};
-render();install(api);
+const api={state:()=>({run}),content:()=>({characters:[{}],cards}),asset:path=>path.includes("/300.jpg")||path.includes("/501.jpg")?"bad-local-image.jpg":pixel};
+let lazyReads=0;const nativeImages=new Map([[300,()=>{lazyReads++;return pixel}]]);render();install(api,document,async()=>nativeImages);
 const wait=()=>new Promise(r=>setTimeout(r,300));const expect=(value,msg)=>{if(!value)throw Error(msg)};
 try{
  await wait();
@@ -87,7 +87,8 @@ try{
  expect(!document.querySelector(".su-pawn-list").textContent.includes("Active Beta")&&!document.querySelector(".su-pawn-list").textContent.includes("Saved Delta"),"protected cards visible");
  expect(tiles()[0].querySelector("img").getAttribute("src")===pixel,"mod asset resolver not used");
  const stableImage=tiles()[0].querySelector("img");await wait();await wait();expect(tiles()[0].querySelector("img")===stableImage,"idle gallery rebuilt artwork");
- expect(tiles()[1].querySelector(".su-pawn-art").hasAttribute("data-su-no-art"),"failed artwork must fall back to placeholder");
+ expect(tiles()[1].querySelector("img").getAttribute("src")===pixel&&lazyReads>0,"lazy installed mod image must override missing local card art");
+ const missing=tiles()[2].querySelector("img");for(let i=0;i<4;i++)missing.dispatchEvent(new Event("error"));expect(tiles()[2].querySelector(".su-pawn-art").hasAttribute("data-su-no-art"),"missing art fallback did not terminate");
  const gallery=document.querySelector(".su-pawn-list");
  expect(getComputedStyle(gallery).gridTemplateColumns.split(" ").length>=2,"gallery not responsive");
  document.querySelector("[data-su-pawn-page='1']").click();await wait();

@@ -45,8 +45,35 @@ export function upgradeOffer(run,track){
  const index=(run?.shop||[]).findIndex(x=>x?.kind==="mod"&&x.id===PREFIX+track+"_"+(level+1)&&x.upgrade_track===track&&x.upgrade_rank===level+1&&!x.sold);
  return index<0?null:{index,item:run.shop[index]};
 }
-export function install(api,doc=document){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null,pawnCardsRef=null;
+// The native deck UI uses the live cardImages registry. Installed card packs
+// can store lazily decoded art there without exposing any assets/cards JPG.
+// Resolve the registry from the application's own current module import,
+// rather than hardcoding a minified export name or reading another mod's files.
+export function cardRegistryBinding(source){
+ for(const m of String(source).matchAll(/import\s*\{([^}]+)\}\s*from\s*["']\.\/(client-mod-loader-[A-Za-z0-9_-]+\.js)["']/g)){
+   const binding=m[1].match(/(?:^|,)\s*([\w$]+)\s+as\s+cardImages\s*(?:,|$)/);
+   if(binding)return {file:m[2],name:binding[1]};
+ }
+ // Unbundled native builds expose the named export directly.
+ if(/from\s*["']\.\/card-assets\.js["']/.test(source))
+   return {file:"card-assets.js",name:"cardImages"};
+ return null;
+}
+export async function loadCardRegistry(doc,fetchImpl=globalThis.fetch,importImpl=url=>import(url)){
+ try{
+   const entry=new URL("mobile.js",doc.baseURI),response=await fetchImpl(entry.href);
+   if(!response.ok)return null;
+   const binding=cardRegistryBinding(await response.text());
+   if(!binding)return null;
+   const url=new URL(binding.file,entry);
+   // Only reuse the game's own local bundle; never import third-party URLs.
+   if(url.origin!==entry.origin)return null;
+   const module=await importImpl(url.href),registry=module[binding.name];
+   return registry instanceof Map?registry:null;
+ }catch{return null}
+}
+export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null,pawnCardsRef=null,nativeCardImages=null,registryRequest=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -150,19 +177,35 @@ export function install(api,doc=document){
  function upgradeInCart(run){
    return TRACKS.some(t=>{const offer=upgradeOffer(run,t.id);return offer&&(selected(run,offer)||(isTag(run)&&partner(run,offer.index)));});
  }
+ function nativeArt(id){
+   try{
+     let src=nativeCardImages?.get(id);
+     // Older unbundled maps may retain a lazy function rather than resolving
+     // it in Map.get. Both representations are owned by the native loader.
+     if(typeof src==="function")src=src();
+     return typeof src==="string"&&src.length?src:"";
+   }catch{return ""}
+ }
+ function requestCardRegistry(){
+   if(registryRequest)return;
+   registryRequest=Promise.resolve().then(getRegistry).then(registry=>{
+     if(registry instanceof Map){nativeCardImages=registry;lastKey="";renderPopup()}
+   }).catch(()=>{});
+ }
  function pawnArtwork(row){
    const id=Number(row.cid);
-   if(!Number.isSafeInteger(id)||id<=0)return {src:"",fallback:""};
-   const full="assets/cards/"+id+".jpg", thumb="assets/cards-thumb/"+id+".jpg";
-   // Native code-mod asset resolver supports artwork from other installed mods.
-   // Prefer local game artwork, never fetch the card database's remote URLs.
+   if(!Number.isSafeInteger(id)||id<=0)return {src:"",fallback:[]};
+   const full="assets/cards/"+id+".jpg",thumb="assets/cards-thumb/"+id+".jpg";
    let resolved=full;
    try{resolved=api.asset?.(full)||full}catch{}
-   if(resolved!==full)return {src:resolved,fallback:""};
    const own=row.card?.image;
-   if(typeof own==="string"&&(/^(blob:|data:image\/(?:png|jpeg|webp);base64,)/i.test(own)||/^assets\/cards\/[^/]+\.(?:jpg|png|webp)$/i.test(own)))
-     return {src:own,fallback:own===full?thumb:""};
-   return {src:full,fallback:thumb};
+   const safeOwn=typeof own==="string"&&(/^(blob:|data:image\/(?:png|jpeg|webp);base64,)/i.test(own)||/^assets\/cards\/[^/]+\.(?:jpg|png|webp)$/i.test(own))?own:"";
+   // Live native map is authoritative for installed packed/custom art.
+   // A regular path is lower priority than an actual mod-provided image.
+   const live=nativeArt(id);
+   const sources=[live!==full?live:"",resolved!==full?resolved:"",safeOwn,full,thumb];
+   const unique=[...new Set(sources.filter(Boolean))];
+   return {src:unique.shift()||"",fallback:unique};
  }
  function pawnRows(run,cards=api.content?.()?.cards||[]){
    const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[];
@@ -211,7 +254,7 @@ export function install(api,doc=document){
     <div class="su-pawn-list" aria-label="Eligible spare cards">${!ready?`<p class="su-pawn-empty">${remaining?"Finish the current checkout or choice before selling cards.":"You've used all available sales this shop visit."}</p>`:rows.length?visible.map(r=>{
       const art=pawnArtwork(r),selected=chosen?.index===r.index;
       return `<article class="su-pawn-tile" ${selected?"data-su-chosen":""} ${r.price===5?"data-su-ultra":""}>
-        <div class="su-pawn-art" ${!art.src?"data-su-no-art":""}><span class="su-pawn-placeholder">${esc(r.card?.type||"Card artwork unavailable")}</span>${art.src?`<img loading="lazy" decoding="async" draggable="false" src="${esc(art.src)}" data-su-art-fallback="${esc(art.fallback)}" alt="${esc(r.name)}">`:""}<span class="su-pawn-count">${r.count} spare</span></div>
+        <div class="su-pawn-art" ${!art.src?"data-su-no-art":""}><span class="su-pawn-placeholder">${esc(r.card?.type||"Card artwork unavailable")}</span>${art.src?`<img loading="lazy" decoding="async" draggable="false" src="${esc(art.src)}" data-su-art-id="${r.cid}" data-su-art-fallback="${esc(JSON.stringify(art.fallback))}" alt="${esc(r.name)}">`:""}<span class="su-pawn-count">${r.count} spare</span></div>
         <strong class="su-pawn-name">${esc(r.name)}</strong><span class="su-pawn-type">${esc(r.card?.type||"Card")}${r.price===5?" · Ultra Rare":""}</span>
         <button type="button" data-su-pawn-pick="${r.index}" aria-label="Sell ${esc(r.name)} for ${r.price} coins" aria-pressed="${selected}" ${pawnPending?"disabled":""}>${selected?"Selected · ":"Sell · "}${r.price} coins</button></article>`
     }).join(""):`<p class="su-pawn-empty">No eligible spare cards match your search.</p>`}</div>
@@ -268,7 +311,7 @@ export function install(api,doc=document){
    if(!popup){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
-       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;lastKey="";requestCardRegistry();renderPopup();return}
        if(target.hasAttribute("data-su-pawn-back")){pawnOpen=false;pawnPick=null;lastKey="";renderPopup();return}
        if(target.dataset.suPawnPage!==undefined){pawnPage=Math.max(0,pawnPage+Number(target.dataset.suPawnPage));pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-pawn-cancel")){pawnPick=null;lastKey="";renderPopup();return}
@@ -281,7 +324,20 @@ export function install(api,doc=document){
      });
      popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
      popup.addEventListener("change",e=>{if(e.target?.hasAttribute("data-su-pawn-sort")){pawnSort=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
-     popup.addEventListener("error",e=>{const img=e.target;if(!img?.matches?.("img[data-su-art-fallback]"))return;const fallback=img.dataset.suArtFallback;if(fallback){img.dataset.suArtFallback="";img.src=fallback}else img.closest(".su-pawn-art")?.setAttribute("data-su-no-art","")},true);
+     popup.addEventListener("error",e=>{
+       const img=e.target;if(!img?.matches?.("img[data-su-art-fallback]"))return;
+       let fallback=[];try{fallback=JSON.parse(img.dataset.suArtFallback||"[]")}catch{}
+       if(!Array.isArray(fallback))fallback=[];
+       // If the registry has just decoded a different URL, use it once before
+       // trying the remaining local sources. Never retry the same failed URL.
+       const current=img.getAttribute("src"),live=nativeArt(Number(img.dataset.suArtId));
+       if(!img.hasAttribute("data-su-live-retry")&&live&&live!==current&&!fallback.includes(live)){
+         img.setAttribute("data-su-live-retry","");fallback.unshift(live);
+       }
+       const next=fallback.shift();img.dataset.suArtFallback=JSON.stringify(fallback);
+       if(next&&next!==current){img.src=next;return}
+       img.closest(".su-pawn-art")?.setAttribute("data-su-no-art","");
+     },true);
      popup.addEventListener("close",()=>{if(popup.open)return;lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}});
    }
    lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
