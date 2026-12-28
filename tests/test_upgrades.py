@@ -3,28 +3,48 @@ import importlib.util
 from pathlib import Path
 import random
 import sys
-from types import SimpleNamespace
+from types import SimpleNamespace, ModuleType
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("upgrades", ROOT / "code/python/hooks.py")
+package = ModuleType("shop_upgrades_test")
+package.__path__ = [str(ROOT / "code/python")]
+sys.modules[package.__name__] = package
+spec = importlib.util.spec_from_file_location(package.__name__ + ".hooks", ROOT / "code/python/hooks.py")
 su = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = su
 spec.loader.exec_module(su)
 
 class Upgrades(unittest.TestCase):
     def test_sanitized_levels_and_offers(self):
-        self.assertEqual(su.levels({}), {"relic":0,"single":0,"pack":0})
-        self.assertEqual(su.levels({su.LEVELS:{"relic":50,"single":-4,"pack":True}}), {"relic":3,"single":0,"pack":0})
+        self.assertEqual(su.levels({}), dict.fromkeys(su.TRACKS,0))
+        self.assertEqual(su.levels({su.LEVELS:{"relic":50,"single":-4,"pack":True}}), {**dict.fromkeys(su.TRACKS,0),"relic":5})
         for k in su.TRACKS:
-            for rank in range(1,4):
+            for rank in range(1,len(su.TRACKS[k][2])+1):
                 item=su.offer(k,rank)
                 self.assertEqual(su.parse_offer(item),(k,rank))
                 self.assertEqual(item["price"],su.TRACKS[k][2][rank-1])
                 self.assertFalse(item["sold"])
                 self.assertNotIn("code",item)
         self.assertIsNone(su.parse_offer({"kind":"artifact","id":"shop_upgrades_relic_1"}))
-        self.assertIsNone(su.parse_offer({"kind":"mod","id":"shop_upgrades_relic_4"}))
+        self.assertIsNone(su.parse_offer({"kind":"mod","id":"shop_upgrades_relic_6"}))
+
+    def test_native_options_and_resume(self):
+        mod_events=SimpleNamespace(options=lambda:{"shop-upgrades":{"price_percent":"50","relic_tiers":"5","single_tiers":"0","pack_tiers":"bad"}})
+        with patch.dict(sys.modules,{"mod_events":mod_events}), patch.object(su,"INSTALLED",True), patch.object(su,"can_offer",return_value=True):
+            self.assertEqual(su.settings(),{"percent":50,"caps":{**dict.fromkeys(su.TRACKS,3),"relic":5,"single":0}})
+            old={"kind":"single","id":123,"price":30}
+            run={"stage":"shop","shop":[old],su.LEVELS:{"relic":4}}
+            self.assertTrue(su.resume_offers(run,run["shop"]))
+            self.assertIs(run["shop"][0],old)
+            self.assertEqual([(su.parse_offer(x),x["price"]) for x in run["shop"][1:]],[(("relic",5),400),(("pack",1),40)]+[((k,1),su.upgrade_price(k,1,50)) for k in su.TRACKS if k not in ("relic","single","pack")])
+            self.assertFalse(su.resume_offers(run,run["shop"]))
+            run["shop"][1]["sold"]=True
+            self.assertFalse(su.resume_offers(run,run["shop"]))
+            self.assertEqual(su.levels(run)["relic"],4)
+            run["stage"]="draft"
+            self.assertFalse(su.resume_offers(run,[]))
 
     def test_purchase_uses_native_payment(self):
         def native_buy(run,item,rng): return [123]
@@ -52,7 +72,7 @@ class Upgrades(unittest.TestCase):
             items=[]
             su.on_shop_stocked(run,items,random.Random(1))
             self.assertEqual(sum(x.get(su.BONUS)=="relic" for x in items),2)
-            self.assertEqual(len([x for x in items if su.parse_offer(x)]),3)
+            self.assertEqual(len([x for x in items if su.parse_offer(x)]),len(su.TRACKS))
             self.assertIn(su.offer_id("relic",3),{x["id"] for x in items})
             before=list(items);su.on_shop_stocked(run,items,random.Random(1));self.assertEqual(items,before)
 

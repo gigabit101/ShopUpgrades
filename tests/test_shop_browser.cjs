@@ -1,0 +1,60 @@
+const fs=require("node:fs"), p=require("node:path"), os=require("node:os"), {spawnSync}=require("node:child_process"), {pathToFileURL}=require("node:url");
+const code=fs.readFileSync(p.join(__dirname,"../code/main.js"),"utf8");
+const test=`
+const app=document.getElementById("app");
+let run={history_mode:"solo",started_at:1,round:1,shop_rerolls:0,gold:420,character:0,shop:[]};
+const mk=(id,rank,price)=>({kind:"mod",id:"shop_upgrades_"+id+"_"+rank,upgrade_track:id,upgrade_rank:rank,price,sold:false});
+run.shop=[{kind:"artifact",id:"base",price:45,sold:false},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
+let picks=new Set(),tag=false,checkout=0;
+function render(){
+ let total=[...new Set([...picks,...(tag?(run.shopUpgradesUI?.carts[1]||[]):[])])].reduce((s,i)=>s+run.shop[i].price,0);
+ app.innerHTML='<div class="page shop-compact '+(tag?'tag-shop':'')+'"><div class="shop-layout"><div class="shop-stock">Native card shelf</div><aside><div class="shop-balance">'+run.gold+' coins</div>'+(tag?'':'<h3 class="mod-shop-heading">Specials</h3><div class="mod-shop-items">'+run.shop.map((x,i)=>x.kind==='mod'?'<div class="shop-product"><div data-shop-item="'+i+'"><button data-do="select-purchase" data-index="'+i+'" aria-checked="'+picks.has(i)+'">Native check</button></div></div>':'').join('')+'</div>')+'<button class="shop-buy" '+(tag?'data-tag="shop-lock" data-intent="buy"':'data-do="buy-selected"')+' '+(!total?'disabled':'')+'>BUY <strong>'+total+'</strong></button><div class="shop-reference-buttons"><button>Relics</button></div></aside></div></div>';
+}
+function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)return;const a=el.dataset.do||el.dataset.tag;
+ if(a==="select"||a==="select-purchase"){const i=+el.dataset.index;if(picks.has(i))picks.delete(i);else picks.add(i);if(tag)run.shopUpgradesUI.carts[0]=[...picks];render();}
+ else if(a==="buy-selected"||a==="shop-lock"){checkout++;for(const i of picks){const row=run.shop[i];run.gold-=row.price;row.sold=true;run.shop_upgrades_levels??={};run.shop_upgrades_levels[row.upgrade_track]=row.upgrade_rank;}picks.clear();if(tag)run.shopUpgradesUI.carts[0]=[];render();}
+}
+document.addEventListener("click",activate,true);
+const api={state:()=>({run}),content:()=>({characters:[{}]})};
+render();install(api);
+const wait=()=>new Promise(r=>setTimeout(r,300));const expect=(value,msg)=>{if(!value)throw Error(msg)};
+try{
+ await wait();
+ expect(document.querySelector("[data-shop-upgrades-open]"),"missing shop button");
+ expect(document.querySelectorAll("[data-shop-upgrades-hidden]").length===3,"only upgrades hidden");
+ expect(!document.querySelector(".mod-shop-items").hasAttribute("data-shop-upgrades-hide-section"),"other mod's section hidden");
+ document.querySelector("[data-shop-upgrades-open]").click();
+ await wait();expect(document.querySelector("dialog[open]"),"popup not open");
+ expect(document.querySelector("[data-su-track=relic]").textContent.includes("100"),"incorrect price");
+ document.querySelector("[data-su-track=relic]").click();await wait();expect(picks.has(1),"solo native cart not selected");
+ expect(document.querySelector("[data-su-track=relic]").textContent.includes("Remove"),"selection state stale");
+ document.querySelector("[data-su-buy]").click();await wait();
+ expect(checkout===1&&run.gold===320&&run.shop_upgrades_levels.relic===1,"solo checkout or close failed");
+ tag=true;run.history_mode="tag";run.shopUpgradesUI={seat:0,carts:[[],[0]],locks:[null,null],paused:false,choosing:false,revision:1,config:{percent:50,caps:{relic:5,single:3,pack:1}}};render();await wait();
+ document.querySelector("[data-shop-upgrades-open]").click();await wait();
+ expect(document.querySelector("[data-su-buy]").disabled,"partner normal card incorrectly enabled upgrade checkout");
+ expect(document.querySelector("[data-su-content]").textContent.includes("Tier 1/5"),"host options cap not displayed");
+ run.shopUpgradesUI.carts[1]=[3];render();await wait();
+ expect(!document.querySelector("[data-su-buy]").disabled,"partner upgrade did not enable shared checkout");
+ expect(document.querySelector("[data-su-track=pack]").disabled,"partner selection allowed");
+ document.querySelector("[data-su-track=single]").click();await wait();expect(picks.has(2),"Tag native selection proxy failed");
+ expect(document.querySelector("[data-su-track=single]").textContent.includes("Remove"),"Tag selection state stale");
+ document.querySelector("[data-su-buy]").click();await wait();expect(checkout===2&&run.shop_upgrades_levels.single===1,"Tag checkout did not use native button");
+ document.querySelector("[data-shop-upgrades-open]").click();await wait();app.innerHTML="<div>Next duel</div>";await wait();
+ expect(!document.querySelector("dialog[open]"),"stale popup across screens");
+ document.body.dataset.result="PASS";
+}catch(e){document.body.dataset.result="FAIL: "+e.message}
+`;
+const browser=[process.env.BROWSER_PATH,process.platform==="win32"&&p.join(process.env["ProgramFiles(x86)"]||"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe"),"/usr/bin/google-chrome","/usr/bin/chromium","/usr/bin/chromium-browser","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].filter(Boolean).find(x=>fs.existsSync(x));
+if(!browser) throw Error("Chromium not installed; set BROWSER_PATH.");
+const root=p.resolve(os.tmpdir()), dir=fs.mkdtempSync(p.join(root,"shop-upgrades-test-")),htmlFile=p.join(dir,"ui-test.html");
+try {
+ fs.writeFileSync(htmlFile,'<html><meta charset="utf-8"><style>body{background:#142b36;color:#defaff;font:16px Arial}.shop-layout{display:flex;gap:20px}aside{background:#10202e;padding:20px}.shop-stock{flex:1;padding:40px;background:#39505c}</style><body><div id="app"></div><script type="module">'+code+'\n'+test+'</script></body></html>');
+ const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=15000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
+ const match=result.stdout?.match(/<body[^>]*data-result="([^"]+)"/);
+ if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error(match?.[1]||result.error||"Browser test failed: "+result.stderr);
+ console.log("PASS solo and Tag native cart controls, partner normal/upgrade selections, configured tiers and popup lifecycle");
+} finally {
+ const resolved=p.resolve(dir);
+ if(p.dirname(resolved)===root&&p.basename(resolved).startsWith("shop-upgrades-test-"))fs.rmSync(resolved,{recursive:true,force:true});
+}

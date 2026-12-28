@@ -1,16 +1,29 @@
 // Presentation only. Every purchase uses a native cart item and native checkout.
 const KEY="shop_upgrades_levels", PREFIX="shop_upgrades_", UI="shopUpgradesUI";
 export const TRACKS=[
- {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[100,200,350]},
- {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[60,120,200]},
- {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[80,160,260]}
+ {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[100,200,350,550,800]},
+ {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[60,120,200,300,450]},
+ {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[80,160,260,400,600]},
+ {id:"bargain",name:"Bargain Bin",icon:"◇",color:"#f3bc72",slots:1,unit:"discounted slots",prices:[80,160,280]},
+ {id:"specialist",name:"Specialist Counter",icon:"◎",color:"#7adcd0",slots:1,unit:"deck-matched slots",prices:[110,220,360]},
+ {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[140,280,450]},
+ {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[100,200,350]},
+ {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[100,200,350]},
+ {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[140,280,450]}
 ];
 const OPEN="data-shop-upgrades-open", TILE="data-shop-upgrades-hidden", SECTION="data-shop-upgrades-hide-section", MODAL="shop-upgrades-dialog";
 const esc=x=>String(x??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[m]);
-export function ownedLevel(run,id){const v=run?.[KEY]?.[id];return Number.isInteger(v)?Math.max(0,Math.min(3,v)):0;}
+const PERCENTS=[25,50,75,100,125,150,200];
+const maxFor=id=>TRACKS.find(t=>t.id===id)?.prices.length||0;
+const choose=(v,values,fallback)=>values.find(n=>["string","number"].includes(typeof v)&&String(n)===String(v))??fallback;
+export function configFor(run,options={}){
+ const server=run?.[UI]?.config;
+ return {percent:choose(server?.percent??options?.price_percent,PERCENTS,100),caps:Object.fromEntries(TRACKS.map(t=>[t.id,choose(server?.caps?.[t.id]??options?.[t.id+"_tiers"],Array.from({length:t.prices.length+1},(_,i)=>i),3)]))};
+}
+export function ownedLevel(run,id){const v=run?.[KEY]?.[id];return Number.isInteger(v)?Math.max(0,Math.min(maxFor(id),v)):0;}
 export function upgradeOffer(run,track){
  const level=ownedLevel(run,track);
- if(level>=3)return null;
+ if(level>=maxFor(track))return null;
  const index=(run?.shop||[]).findIndex(x=>x?.kind==="mod"&&x.id===PREFIX+track+"_"+(level+1)&&x.upgrade_track===track&&x.upgrade_rank===level+1&&!x.sold);
  return index<0?null:{index,item:run.shop[index]};
 }
@@ -19,14 +32,17 @@ export function install(api,doc=document){
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
+ [data-su-stock-label]{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;padding:2px 5px;font-size:10px;font-weight:700;color:#f8e0a4;background:#0d2632e8;border:1px solid #a2a9a26b;border-radius:4px;z-index:2}
  [${OPEN}]{white-space:nowrap;border:1px solid #4eaac6!important;color:#c7f4ff!important;background:#173443!important;font-weight:700;padding:6px 10px!important}
- #${MODAL}{width:min(590px,calc(100vw - 32px));max-height:calc(100vh - 36px);overflow:auto;box-sizing:border-box;border:1px solid #52768a;border-radius:12px;padding:22px;background:#0d2632;color:#e6f4fa;box-shadow:0 20px 80px #000b;font:inherit}
+ #${MODAL}{width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 36px);overflow:auto;box-sizing:border-box;border:1px solid #52768a;border-radius:12px;padding:22px;background:#0d2632;color:#e6f4fa;box-shadow:0 20px 80px #000b;font:inherit}
  #${MODAL}::backdrop{background:rgba(0,9,15,.74)}
  #${MODAL} .su-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:5px}
  #${MODAL} h2{font-size:21px;margin:0;color:#f2fbff}
  #${MODAL} .su-balance{color:#ffdb86;font-weight:700}
  #${MODAL} .su-subtitle{color:#a0bbca;font-size:13px;line-height:1.4;margin:6px 0 16px}
- #${MODAL} .su-card{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;background:#132f40;border:1px solid #34596c;border-radius:9px;padding:12px;margin:9px 0}
+ #${MODAL} .su-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+ #${MODAL} .su-card{display:grid;grid-template-columns:42px 1fr;gap:9px;align-items:center;background:#132f40;border:1px solid #34596c;border-radius:9px;padding:12px;margin:0}
+ #${MODAL} .su-card button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
  #${MODAL} .su-icon{font:700 24px system-ui;display:grid;place-items:center;width:48px;height:48px;border:1px solid currentColor;border-radius:9px;background:#0e2330}
  #${MODAL} h3{margin:0 0 4px;font-size:16px}
  #${MODAL} .su-detail{font-size:12px;color:#afd0dc;line-height:1.4}
@@ -36,11 +52,13 @@ export function install(api,doc=document){
  #${MODAL} button{border:1px solid #407c99;background:#173b54;color:#d5f5ff;border-radius:5px;padding:9px 11px;font-weight:700;cursor:pointer;white-space:nowrap}
  #${MODAL} button:disabled{opacity:.48;cursor:not-allowed}
  #${MODAL} button.su-selected{border-color:#74deb6;background:#1d5449}
- #${MODAL} .su-footer{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:16px;flex-wrap:wrap}
+ #${MODAL} .su-footer{position:sticky;bottom:-22px;background:#0d2632;padding:12px 0;display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:16px;flex-wrap:wrap}
  #${MODAL} .su-checkout{background:#1769af;border-color:#4ccaff;color:white}
  #${MODAL} .su-note{font-size:12px;color:#a8c1cd;line-height:1.4;margin:8px 0 0}
+ @media(max-width:660px){#${MODAL} .su-grid{grid-template-columns:1fr}}
  @media(max-width:520px){#${MODAL}{padding:14px}#${MODAL} .su-card{grid-template-columns:35px 1fr;gap:8px}#${MODAL} .su-icon{width:35px;height:35px;font-size:19px}#${MODAL} .su-card button{grid-column:2;justify-self:start}}
  `;doc.head.append(style);
+ const cleanupReservation=installReservation(api,doc);
  const runNow=()=>api.state?.()?.run;
  const rootNow=()=>doc.querySelector(".shop-compact:not(.closed-shop-page) .shop-layout");
  const isTag=run=>run?.history_mode==="tag";
@@ -74,26 +92,32 @@ export function install(api,doc=document){
    }
    lastKey="";schedule();
  }
+ function upgradeInCart(run){
+   return TRACKS.some(t=>{const offer=upgradeOffer(run,t.id);return offer&&(selected(run,offer)||(isTag(run)&&partner(run,offer.index)));});
+ }
  function renderPopup(){
    const run=runNow();if(!popup?.open||!run||!rootNow())return;
    const btn=buyButton(run),total=btn?.querySelector("strong")?.textContent||"";
+   const config=configFor(run,api.options),checkout=upgradeInCart(run)&&!!btn&&!btn.disabled;
    const data=TRACKS.map(t=>{const level=ownedLevel(run,t.id),offer=upgradeOffer(run,t.id),sel=!!offer&&selected(run,offer),other=!!offer&&partner(run,offer.index);
-      return {t,level,offer,sel,other,enabled:canSelect(run,offer,sel)};});
-   const fingerprint=JSON.stringify([run.gold,total,btn?.disabled,data.map(d=>[d.level,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks]);
+      const cap=Math.max(level,config.caps[t.id],offer?.item.upgrade_rank||0);
+      const nextPrice=level<t.prices.length?Math.max(1,Math.floor((t.prices[level]*config.percent+50)/100)):0;
+      return {t,level,cap,nextPrice,offer,sel,other,enabled:canSelect(run,offer,sel)};});
+   const fingerprint=JSON.stringify([run.gold,total,checkout,config,data.map(d=>[d.level,d.cap,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks]);
    if(fingerprint===lastKey)return;lastKey=fingerprint;
    popup.querySelector("[data-su-content]").innerHTML=`
      <div class="su-header"><h2>Shop upgrades</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
      <p class="su-subtitle">Permanent for this run. Purchased slots appear now and remain on future shops and rerolls.</p>
-     ${data.map(({t,level,offer,sel,other,enabled})=>{
-       const label=level===3?"MAXIMUM":other?"Partner selected":sel?"Remove from cart":offer?`${offer.item.price} coins · Add`:"Next restock";
+     <div class="su-grid">${data.map(({t,level,cap,nextPrice,offer,sel,other,enabled})=>{
+       const label=cap===0?"Disabled":level>=cap?"Maximum":other?"Partner selected":sel?"Remove from cart":offer?`${offer.item.price} coins${enabled?" · Add":""}`:`${nextPrice} coins · Next stock`;
        return `<section class="su-card"><span class="su-icon" style="color:${t.color}">${t.icon}</span><div>
-       <h3>${t.name} <span class="su-detail">Tier ${level}/3</span></h3>
-       <div class="su-detail">+${level*t.slots} ${t.unit} active${level<3?` · Next: +${(level+1)*t.slots} total`:" · Fully upgraded"}</div>
-       <div class="su-progress" aria-hidden="true">${[1,2,3].map(n=>`<i class="su-pip ${n<=level?"on":""}"></i>`).join("")}</div></div>
+       <h3>${t.name} <span class="su-detail">Tier ${level}/${cap}</span></h3>
+       <div class="su-detail">+${level*t.slots}${t.id==="reroll"?"":" "}${t.unit} active${level<cap?` · Next: +${(level+1)*t.slots} total`:cap===0?" · Disabled":" · Fully upgraded"}</div>
+       <div class="su-progress" aria-hidden="true">${Array.from({length:cap},(_,i)=>i+1).map(n=>`<i class="su-pip ${n<=level?"on":""}"></i>`).join("")}</div></div>
        <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button></section>`;
-     }).join("")}
-     <p class="su-note">${isTag(run)?"Shared team upgrades. Add to the cart and both players press the normal Buy button.":"Add upgrades to the normal shop cart."} One tier per track per stock; next tiers appear after restocking.</p>
-     <div class="su-footer"><button type="button" data-su-close>Close</button><button type="button" class="su-checkout" data-su-buy ${!btn||btn.disabled?"disabled":""}>Checkout selected${total?" · "+esc(total):""}</button></div>`;
+     }).join("")}</div>
+     <p class="su-note">${isTag(run)?"Shared team upgrades. Add to the cart and both players press the normal Buy button.":"Add upgrades to the normal shop cart."} One tier per track per stock; next tiers appear after restocking. Checkout includes the entire shared cart when an upgrade is selected.</p>
+     <div class="su-footer"><button type="button" data-su-close>Close</button><button type="button" class="su-checkout" data-su-buy ${!checkout?"disabled":""}>Checkout cart${checkout&&total?" · "+esc(total):""}</button></div>`;
  }
  function open(){
    if(popup?.open||!rootNow())return;
@@ -101,12 +125,22 @@ export function install(api,doc=document){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
        if(target.hasAttribute("data-su-close")){popup.close();return}
-       if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled)return;popup.close();btn.click();return}
+       if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled||!upgradeInCart(runNow()))return;popup.close();btn.click();return}
        if(target.dataset.suTrack){const run=runNow(),offer=upgradeOffer(run,target.dataset.suTrack);if(offer)toggle(run,offer,selected(run,offer))}
      });
      popup.addEventListener("close",()=>{lastKey="";if(timer){clearInterval(timer);timer=null}});
    }
    lastKey="";popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
+ }
+ function badgeStock(root,run){
+   for(const art of root.querySelectorAll(".product-art[data-shop-item]")){
+     const item=run.shop?.[Number(art.dataset.shopItem)];
+     const text=item?.shop_reserved===true?"Reserved":item?.shop_upgrade_bonus==="bargain"?"Bargain · -30%":item?.shop_upgrade_bonus==="specialist"?"Deck match":item?.shop_upgrade_bonus==="premium"?"Premium":item?.kind==="pack"&&Number.isInteger(item.shop_upgrade_pack_bonus)&&item.shop_upgrade_pack_bonus>0?("Workshop +"+item.shop_upgrade_pack_bonus+" cards"):"";
+     let badge=art.querySelector("[data-su-stock-label]");
+     if(!text){badge?.remove();continue}
+     if(!badge){badge=doc.createElement("span");badge.setAttribute("data-su-stock-label","");art.append(badge)}
+     if(badge.textContent!==text)badge.textContent=text;
+   }
  }
  function scan(){
    scheduled=false;const run=runNow(),root=rootNow();
@@ -124,12 +158,57 @@ export function install(api,doc=document){
      if(section){const hide=products.length>0&&products.every(p=>p.hasAttribute(TILE));const heading=section.previousElementSibling;
        section.toggleAttribute(SECTION,hide);if(heading?.classList.contains("mod-shop-heading"))heading.toggleAttribute(SECTION,hide);}
    }
-   renderPopup();
+   badgeStock(root,run);renderPopup();
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(scan)}}
  const observer=new MutationObserver(records=>{if(records.some(r=>!popup||!popup.contains(r.target)))schedule()});
  observer.observe(doc.body,{childList:true,subtree:true});schedule();
- const cleanup=()=>{observer.disconnect();if(timer)clearInterval(timer);if(popup?.open)popup.close();popup?.remove();style.remove()};
+ const cleanup=()=>{cleanupReservation();observer.disconnect();if(timer)clearInterval(timer);if(popup?.open)popup.close();popup?.remove();doc.querySelectorAll("[data-su-stock-label]").forEach(x=>x.remove());style.remove()};
  addEventListener("pagehide",cleanup,{once:true});return cleanup;
 }
 export default install;
+
+// Concatenate this function into code/main.js. The native loader only imports main.js as a blob.
+export function installReservation(api,doc=document){
+ const FLAG="data-shop-reservation", MARK="data-shop-reservation-product", ACTIVE="data-shop-reserved", LABEL="data-shop-reservation-count";
+ const lockSvg=on=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="${on?'M8 10V7a4 4 0 0 1 8 0v3':'M8 10V7a4 4 0 0 1 7.5-2'}"/><path d="M12 14v3"/></svg>`;
+ const style=doc.createElement("style");style.textContent=`
+ .shop-product[${MARK}] .price-badge{left:23px}
+ .shop-product[${ACTIVE}] .product-art{outline:2px solid #7ce3f6;outline-offset:-2px;border-radius:6px}
+ button[${FLAG}]:disabled{cursor:not-allowed;opacity:.45}
+ [${LABEL}]{white-space:nowrap;color:#a7e7f4;font-size:12px;font-weight:700;align-self:center}
+ `;doc.head.append(style);
+ let scheduled=false,disposed=false;
+ const cap=run=>Math.min(3,Math.max(0,Number.isInteger(run?.shop_upgrades_levels?.reservation)?run.shop_upgrades_levels.reservation:0));
+ const ready=it=>it&&!it.sold&&(it.kind==="single"||it.kind==="pack")&&Number.isSafeInteger(it.shop_reservation_token)&&it.shop_reservation_token<=-(2**51)&&it.shop_reservation_token>-(2**52);
+ const attr=(node,key,value)=>{if(node.getAttribute(key)!==String(value))node.setAttribute(key,String(value))};
+ function scan(){
+   scheduled=false;if(disposed)return;
+   const run=api.state?.()?.run,root=doc.querySelector(".shop-compact:not(.closed-shop-page) .shop-layout"),limit=cap(run),rows=run?.shop||[];
+   const active=rows.filter(it=>ready(it)&&it.shop_reserved===true).length,tag=run?.history_mode==="tag",meta=run?.shopUpgradesUI;
+   const blocked=tag&&(!meta||meta.paused||meta.choosing||meta.locks?.some(Boolean));
+   for(const product of doc.querySelectorAll(`[${MARK}]`)){if(!root?.contains(product)){product.removeAttribute(MARK);product.removeAttribute(ACTIVE);product.querySelector(`[${FLAG}]`)?.remove()}}
+   for(const count of doc.querySelectorAll(`[${LABEL}]`))if(!root?.contains(count)||!limit)count.remove();
+   if(!root)return;
+   for(const art of root.querySelectorAll(".product-art[data-shop-item]")){
+     const product=art.closest(".shop-product");if(!product)continue;
+     const i=Number(art.dataset.shopItem),row=rows[i],show=limit>0&&ready(row),on=row?.shop_reserved===true;
+     let btn=art.querySelector(`[${FLAG}]`);
+     if(!show){btn?.remove();product.removeAttribute(MARK);product.removeAttribute(ACTIVE);continue}
+     if(!btn){btn=doc.createElement("button");btn.type="button";btn.className="relic-lock";btn.setAttribute(FLAG,"");art.prepend(btn)}
+     product.setAttribute(MARK,"");product.toggleAttribute(ACTIVE,on);
+     // Native delegates both actions, including guest transport, save queue, result errors and rerender.
+     if(tag){btn.removeAttribute("data-do");attr(btn,"data-tag","relic-lock")}else{btn.removeAttribute("data-tag");attr(btn,"data-do","relic-lock")}
+     attr(btn,"data-index",row.shop_reservation_token);
+     if(btn.getAttribute("aria-pressed")!==String(on)){attr(btn,"aria-pressed",on);btn.innerHTML=lockSvg(on)}
+     const label=on?"Release reserved item":"Reserve item",help=on?"Reserved: survives rerolls until bought or released":active>=limit?"Reservation Desk full: release another item first":"Reserve this item through rerolls";
+     attr(btn,"aria-label",label);attr(btn,"title",help);
+     btn.disabled=blocked||(!on&&active>=limit);
+   }
+   const bar=root.querySelector(".shop-reference-buttons");
+   if(bar&&limit){let count=bar.querySelector(`[${LABEL}]`);if(!count){count=doc.createElement("span");count.setAttribute(LABEL,"");bar.append(count)}const msg=`Reserved ${active}/${limit}`;if(count.textContent!==msg)count.textContent=msg}
+ }
+ function schedule(){if(!scheduled&&!disposed){scheduled=true;queueMicrotask(scan)}}
+ const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true});schedule();
+ return ()=>{disposed=true;observer.disconnect();style.remove();for(const x of doc.querySelectorAll(`[${FLAG}],[${LABEL}]`))x.remove();for(const x of doc.querySelectorAll(`[${MARK}],[${ACTIVE}]`)){x.removeAttribute(MARK);x.removeAttribute(ACTIVE)}};
+}

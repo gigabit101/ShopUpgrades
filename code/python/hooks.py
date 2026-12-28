@@ -3,23 +3,55 @@ from copy import deepcopy
 from functools import wraps
 from inspect import signature
 
+# Package import in-game; portable tests load this module as a package too.
+from . import rerolls, reservation, bargains, special_stock
+
 LEVELS = "shop_upgrades_levels"
 PREFIX = "shop_upgrades_"
 BONUS = "shop_upgrade_bonus"
 UI = "shopUpgradesUI"
+MOD_ID = "shop-upgrades"
+MAX_TIERS = 5
+PRICE_PERCENTS = (25, 50, 75, 100, 125, 150, 200)
 TRACKS = {
-    "relic": ("Relic Shelf", 1, (100, 200, 350), "Each tier adds one relic slot."),
-    "single": ("Card Display", 2, (60, 120, 200), "Each tier adds two single-card slots."),
-    "pack": ("Booster Rack", 1, (80, 160, 260), "Each tier adds one booster-pack slot."),
+    "relic": ("Relic Shelf", 1, (100, 200, 350, 550, 800), "Each tier adds one relic slot."),
+    "single": ("Card Display", 2, (60, 120, 200, 300, 450), "Each tier adds two single-card slots."),
+    "pack": ("Booster Rack", 1, (80, 160, 260, 400, 600), "Each tier adds one booster-pack slot."),
+    "bargain": ("Bargain Bin", 1, (80, 160, 280), "Each tier adds a discounted extra card or relic."),
+    "specialist": ("Specialist Counter", 1, (110, 220, 360), "Each tier adds a deck-matched card slot."),
+    "premium": ("Premium Display", 1, (140, 280, 450), "Each tier adds a higher-rarity stock slot."),
+    "reservation": ("Reservation Desk", 1, (100, 200, 350), "Each tier allows one card or booster reservation."),
+    "reroll": ("Reroll Pass", 10, (100, 200, 350), "Each tier reduces paid rerolls by 10%."),
+    "workshop": ("Pack Workshop", 1, (140, 280, 450), "Each tier adds one card to offered booster packs."),
 }
 INSTALLED = False
+
+
+def settings():
+    # Native Mod Manager writes options.json; manifest defaults also work when absent.
+    try:
+        import mod_events
+        raw = mod_events.options().get(MOD_ID, {})
+    except (ImportError, AttributeError, TypeError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    def choice(key, values, default):
+        value = raw.get(key)
+        return next((n for n in values if type(value) in (int, str) and str(n) == str(value)), default)
+    return {"percent": choice("price_percent", PRICE_PERCENTS, 100),
+            "caps": {k: choice(k + "_tiers", range(len(TRACKS[k][2]) + 1), 3) for k in TRACKS}}
+
+
+def upgrade_price(track, rank, percent):
+    return max(1, (TRACKS[track][2][rank-1] * percent + 50) // 100)
 
 
 def levels(run):
     stored = run.get(LEVELS)
     if not isinstance(stored, dict):
         stored = {}
-    return {k: max(0, min(3, stored.get(k, 0))) if type(stored.get(k, 0)) is int else 0
+    return {k: max(0, min(len(TRACKS[k][2]), stored.get(k, 0))) if type(stored.get(k, 0)) is int else 0
             for k in TRACKS}
 
 
@@ -34,7 +66,7 @@ def parse_offer(item):
     if not isinstance(key, str) or not key.startswith(PREFIX):
         return None
     for track in TRACKS:
-        for rank in range(1, 4):
+        for rank in range(1, len(TRACKS[track][2]) + 1):
             if key == offer_id(track, rank):
                 return track, rank
     return None
@@ -49,13 +81,17 @@ def ordinary_player(run):
 def can_offer(run, track):
     import payment
     return (ordinary_player(run) and not payment.in_lp(run)
-            and not (track == "relic" and run.get("challenge_level") == -1))
+            and not (track == "relic" and run.get("challenge_level") == -1)
+            and not (track == "reroll" and not rerolls.INSTALLED)
+            and not (track == "reservation" and not reservation.INSTALLED)
+            and not (track == "workshop" and not bargains.install_workshop()))
 
 
-def offer(track, rank):
+def offer(track, rank, config=None):
+    config = config or settings()
     name, slots, prices, description = TRACKS[track]
-    return dict(kind="mod", id=offer_id(track, rank), name=f"{name} {rank}/3",
-                text=description + " Permanent for this run.", price=prices[rank-1],
+    return dict(kind="mod", id=offer_id(track, rank), name=f"{name} {rank}/{config['caps'][track]}",
+                text=description + " Permanent for this run.", price=upgrade_price(track, rank, config["percent"]),
                 sold=False, upgrade_track=track, upgrade_rank=rank)
 
 
@@ -166,24 +202,74 @@ def pack_rows(run, items, count, rng):
     return rows
 
 
-ROW_CREATORS = {"relic": relic_rows, "single": single_rows, "pack": pack_rows}
+def no_rows(run, items, count, rng):
+    return []
+
+
+ROW_CREATORS = {"relic": relic_rows, "single": single_rows, "pack": pack_rows,
+                "reservation": no_rows, "reroll": no_rows, "workshop": bargains.workshop_rows,
+                "bargain": bargains.bargain_rows, "specialist": special_stock.specialist_rows, "premium": special_stock.premium_rows}
+
+# Native actions are exported after cards_installed; attach only to known signatures.
+def ensure_runtime():
+    try:
+        if not rerolls.INSTALLED:
+            rerolls.install()
+        if not reservation.INSTALLED:
+            reservation.ensure_runtime()
+        bargains.install_workshop()
+    except (ImportError, AttributeError, TypeError, ValueError):
+        return
+
+
+def missing_offers(run, items):
+    config = settings()
+    return [offer(track, rank + 1, config) for track, rank in levels(run).items()
+            if rank < config["caps"][track] and can_offer(run, track)
+            and not any(parsed and parsed[0] == track for parsed in map(parse_offer, items))]
+
+
+def resume_offers(run, items):
+    # Append only. No reroll, RNG, purchase, or change to existing cart indices.
+    if not INSTALLED or run.get("stage") != "shop" or not isinstance(items, list):
+        return False
+    ensure_runtime()
+    rerolls.refresh(run)
+    try:
+        rows = missing_offers(run, items)
+        if levels(run)["workshop"]:
+            bargains.apply_workshop(run, items, levels(run)["workshop"])
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return False
+    items.extend(rows)
+    return bool(rows)
 
 
 def on_shop_stocked(run, items, rng):
     if not INSTALLED:
         return
+    ensure_runtime()
+    rerolls.refresh(run)
     owned = levels(run)
     # Work in a temporary list so an incompatible future stock API cannot
     # leave half the upgrade stock in an otherwise valid shop.
     extra = []
     for track, (_, slots, _, _) in TRACKS.items():
+        if track not in ROW_CREATORS:
+            continue
         count = owned[track] * slots - sum(it.get(BONUS) == track for it in items)
         if count > 0:
             extra.extend(ROW_CREATORS[track](run, items + extra, count, rng))
-    for track, rank in owned.items():
-        if rank < 3 and can_offer(run, track) and not any(parse_offer(it) and parse_offer(it)[0] == track for it in items):
-            extra.append(offer(track, rank + 1))
+    extra.extend(missing_offers(run, items + extra))
     items.extend(extra)
+    if owned["workshop"]:
+        bargains.apply_workshop(run, items, owned["workshop"])
+    if owned["reservation"]:
+        reservation.stock(run, items)
+
+
+def on_shop_item_bought(run, item, rng, obtained):
+    reservation.bought(run, item)
 
 
 def install_buy():
@@ -204,7 +290,10 @@ def install_buy():
         track, rank = parsed
         owned = levels(run)
         if (run.get("stage") != "shop" or item.get("sold") or not can_offer(run, track)
-                or rank != owned[track] + 1 or item.get("price") != TRACKS[track][2][rank-1]
+                or rank != owned[track] + 1
+                # Already stocked offers keep their advertised price when options change.
+                or type(item.get("price")) is not int
+                or item["price"] not in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}
                 or item.get("upgrade_rank") != rank or item.get("upgrade_track") != track
                 or run.get("gold", 0) < item["price"]
                 or not any(it is item for it in run.get("shop", []))):
@@ -216,6 +305,11 @@ def install_buy():
         owned[track] = rank
         run[LEVELS] = owned
         run["shop"].extend(rows)
+        rerolls.refresh(run)
+        if owned["workshop"]:
+            bargains.apply_workshop(run, run["shop"], owned["workshop"])
+        if owned["reservation"]:
+            reservation.annotate(run)
         return []
     buy._shop_upgrades = True
     mod_shop_items.buy = buy
@@ -224,9 +318,20 @@ def install_buy():
 
 def install_tag():
     from tag_campaign import TagCampaign
-    sync, view = TagCampaign.sync, TagCampaign.view
+    sync, view, restore = TagCampaign.sync, TagCampaign.view, TagCampaign.restore
     if tuple(signature(sync).parameters) != ("self",) or tuple(signature(view).parameters) != ("self", "seat"):
         return False
+    if not getattr(restore, "_shop_upgrades", False):
+        if tuple(signature(restore).parameters) != ("data",):
+            return False
+        @wraps(restore)
+        def shared_restore(cls, data):
+            self = restore(data)
+            if self.phase == "shop" and resume_offers(self.players[0], self.shared.get("shop")):
+                self.sync()
+            return self
+        shared_restore._shop_upgrades = True
+        TagCampaign.restore = classmethod(shared_restore)
     if not getattr(sync, "_shop_upgrades", False):
         @wraps(sync)
         def shared_sync(self):
@@ -235,7 +340,13 @@ def install_tag():
             runs = [self.shared, *self.players]
             if any(LEVELS in run for run in runs):
                 self.shared[LEVELS] = {k: max(levels(run)[k] for run in runs) for k in TRACKS}
-            return sync(self)
+            result = sync(self)
+            ensure_runtime()
+            if rerolls.INSTALLED:
+                rerolls.refresh(self.shared)
+                for player in self.players:
+                    rerolls.refresh(player)
+            return result
         shared_sync._shop_upgrades = True
         TagCampaign.sync = shared_sync
     if not getattr(view, "_shop_upgrades", False):
@@ -248,10 +359,28 @@ def install_tag():
                                          locks=list(shopping.get("locks", [None,None])),
                                          paused=bool(result.get("paused")),
                                          choosing=bool((shopping.get("choosing") or [False,False])[seat]),
-                                         revision=shopping.get("cartRev"))
+                                         revision=shopping.get("cartRev"), config=settings())
             return result
         shared_view._shop_upgrades = True
         TagCampaign.view = shared_view
+    return True
+
+
+def install_solo_resume():
+    import shop_rewards
+    original = getattr(shop_rewards, "normalize_run", None)
+    if not callable(original) or tuple(signature(original).parameters) != ("run",):
+        return False
+    if getattr(original, "_shop_upgrades", False):
+        return True
+    @wraps(original)
+    def normalize(run):
+        result = original(run)
+        if run.get("history_mode") != "tag" and "tag_seat" not in run:
+            resume_offers(run, run.get("shop"))
+        return result
+    normalize._shop_upgrades = True
+    shop_rewards.normalize_run = normalize
     return True
 
 
@@ -259,4 +388,6 @@ def on_cards_installed(game):
     global INSTALLED
     # Only offer purchases when the native transaction and shared state
     # interfaces can be installed. Unknown versions fail closed.
-    INSTALLED = install_tag() and install_buy()
+    INSTALLED = install_tag() and install_buy() and install_solo_resume()
+    if INSTALLED:
+        reservation.install()

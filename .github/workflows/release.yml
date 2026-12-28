@@ -45,6 +45,8 @@ jobs:
           python3 -m compileall -q code/python
           node --input-type=module --check < code/main.js
           node tests/test_ui.mjs
+          node tests/test_shop_browser.cjs
+          node tests/test_reservation_browser.cjs code/main.js
 
       - name: Build installable mod
         shell: pwsh
@@ -55,7 +57,7 @@ jobs:
         env:
           ASSET: ${{ steps.version.outputs.asset }}
         run: |
-          $expected = @("mod.json", "README.md", "code/main.js", "code/python/hooks.py")
+          $expected = @("mod.json", "README.md", "code/main.js", "code/python/hooks.py", "code/python/rerolls.py", "code/python/reservation.py", "code/python/bargains.py", "code/python/special_stock.py")
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $env:ASSET).Path)
           try {

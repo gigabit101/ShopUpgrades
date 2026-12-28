@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const src=readFileSync(new URL("../code/main.js",import.meta.url),"utf8");
-const {ownedLevel,upgradeOffer,TRACKS}=await import("data:text/javascript;base64,"+Buffer.from(src).toString("base64"));
-assert.equal(TRACKS.length,3);
+const {ownedLevel,upgradeOffer,TRACKS,configFor}=await import("data:text/javascript;base64,"+Buffer.from(src).toString("base64"));
+assert.equal(TRACKS.length,9);
 const run={shop_upgrades_levels:{relic:1},shop:[{kind:"artifact",id:"other"},{kind:"mod",id:"shop_upgrades_relic_2",upgrade_track:"relic",upgrade_rank:2,sold:false,price:200}]};
 assert.equal(ownedLevel(run,"relic"),1);
 assert.equal(upgradeOffer(run,"relic").index,1);
@@ -10,3 +10,11 @@ assert.equal(upgradeOffer(run,"single"),null);
 run.shop[1].sold=true;assert.equal(upgradeOffer(run,"relic"),null);
 run.shop_upgrades_levels.relic=3;assert.equal(upgradeOffer(run,"relic"),null);
 console.log("PASS exact upgrade offer identity, level cap and sold-state handling");
+
+assert.deepEqual(configFor({}, {price_percent:"50",relic_tiers:"5",single_tiers:"0",pack_tiers:"bad"}),{percent:50,caps:{...Object.fromEntries(TRACKS.map(t=>[t.id,3])),relic:5,single:0,pack:3}});
+assert.deepEqual(configFor({shopUpgradesUI:{config:{percent:75,caps:{relic:2,single:3,pack:4}}}},{price_percent:"50"}),{percent:75,caps:{...Object.fromEntries(TRACKS.map(t=>[t.id,3])),relic:2,single:3,pack:4}});
+run.shop_upgrades_levels.relic=4;
+run.shop.push({kind:"mod",id:"shop_upgrades_relic_5",upgrade_track:"relic",upgrade_rank:5,sold:false,price:400});
+assert.equal(upgradeOffer(run,"relic").index,2);
+assert.equal(ownedLevel({shop_upgrades_levels:{relic:99}},"relic"),5);
+console.log("PASS native options and extended tier caps");
