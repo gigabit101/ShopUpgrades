@@ -2,11 +2,18 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.7",
+      "date": "2026-12-28",
+      "notes": [
+        "Pawn Shop multi-select: select multiple spare cards or copies across search and pages, review the combined payout, and confirm once. Sales use native validation for each copy, stop safely if the shared allowance or collection changes, and preserve all deck and favourite protections."
+      ]
+    },
     {
       "version": "1.2.6",
       "date": "2026-12-28",

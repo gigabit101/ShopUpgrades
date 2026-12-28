@@ -15,8 +15,9 @@ function activate(e){const el=e.target.closest("[data-do],[data-tag]");if(!el)re
  else if(a==="relic-lock"&&+el.dataset.index<=-(2**50)&&+el.dataset.index>-(2**51)){
    const m=run.shopPawnUI, token=+el.dataset.index, idx=(-(2**50)-token)%65536;
    if(run.selected.includes(idx)||m.codes[idx]==="0")throw Error("Protected sale attempt");
-   const price=+m.codes[idx];sales++;lastTransport=el.dataset.tag?"tag":"solo";
-   run.gold+=price;run.pool.splice(idx,1);run.selected=run.selected.map(j=>j-(j>idx));run.shopPawnUI={...m,nonce:m.nonce+1,codes:m.codes.slice(0,idx)+m.codes.slice(idx+1),remaining:m.remaining-1};render();}
+   const price=+m.codes[idx];const transport=el.dataset.tag?"tag":"solo";
+   setTimeout(()=>{if(run.shopPawnUI.nonce!==m.nonce)return;sales++;lastTransport=transport;
+   run.gold+=price;run.pool.splice(idx,1);run.selected=run.selected.map(j=>j-(j>idx));run.deck_slots=run.deck_slots.map(slot=>slot.map(([j,id])=>[j-(j>idx),id]));run.shopPawnUI={...m,nonce:m.nonce+1,codes:m.codes.slice(0,idx)+m.codes.slice(idx+1),remaining:m.remaining-1};render();},100);}
  else if(a==="buy-selected"||a==="shop-lock"){checkout++;for(const i of picks){const row=run.shop[i];run.gold-=row.price;row.sold=true;run.shop_upgrades_levels??={};run.shop_upgrades_levels[row.upgrade_track]=row.upgrade_rank;}picks.clear();if(tag)run.shopUpgradesUI.carts[0]=[];render();}
 }
 document.addEventListener("click",activate,true);
@@ -118,6 +119,45 @@ try{
  document.querySelector("[data-su-pawn-confirm]").click();await wait();
  expect(sales===1&&lastTransport==="tag"&&run.gold===goldBeforeSale+3&&run.pool[run.selected[0]]===200&&tiles()[0].textContent.includes("1 spare"),"native Tag sale, deck or refreshed quantity failed");
  expect(document.querySelector(".su-pawn-allowance").textContent.includes("9 / 10"),"allowance not updated");
+ // Multi-select across filters, quantity controls, and pages. The existing
+ // protected copy and saved slot must survive all index remaps.
+ const pick=()=>tiles()[0].querySelector("[data-su-pawn-pick]");
+ run.pool.push(100);run.shopPawnUI.codes+="3";run.shopPawnUI.nonce++;render();await wait();
+ pick().click();pick().click();await wait();
+ expect(document.querySelector(".su-pawn-confirm").textContent.includes("2 cards selected")&&sales===1,"duplicate quantity selection failed");
+ tiles()[0].querySelector("[data-su-pawn-minus]").click();await wait();
+ expect(document.querySelector(".su-pawn-confirm").textContent.includes("1 card selected"),"decrement failed");
+ pick().click();await wait();
+ search().value="Ultra Gamma";search().dispatchEvent(new Event("input",{bubbles:true}));await wait();
+ pick().click();await wait();
+ expect(document.querySelector(".su-pawn-confirm").textContent.includes("3 cards selected")&&document.querySelector(".su-pawn-confirm").textContent.includes("11 coins"),"cross-search selection or total failed");
+ search().value="";search().dispatchEvent(new Event("input",{bubbles:true}));await wait();
+ document.querySelector("[data-su-pawn-page='1']").click();await wait();
+ pick().click();await wait();
+ expect(document.querySelector(".su-pawn-confirm").textContent.includes("4 cards selected"),"cross-page selection lost");
+ const beforeBulk=run.gold;
+ document.querySelector("[data-su-pawn-confirm]").click();
+ for(let i=0;i<12;i++)await wait();
+ expect(sales===5&&run.gold===beforeBulk+14&&run.shopPawnUI.remaining===5,"bulk confirmation did not sell exactly four copies");
+ expect(run.pool[run.selected[0]]===200&&run.pool[run.deck_slots[0][0][0]]===400,"bulk sale damaged active or saved deck");
+ expect(document.querySelector(".su-pawn-notice").textContent.includes("Sold 4 cards for 14 coins"),"bulk completion summary missing");
+ // A partner sale changes the shared nonce/allowance. Stop before sending
+ // another local sale, even when the remaining local card is still eligible.
+ search().value="";search().dispatchEvent(new Event("input",{bubbles:true}));await wait();
+ sort().value="name";sort().dispatchEvent(new Event("change",{bubbles:true}));await wait();
+ tiles()[0].querySelector("[data-su-pawn-pick]").click();
+ tiles()[1].querySelector("[data-su-pawn-pick]").click();
+ const beforeStop=sales;
+ document.querySelector("[data-su-pawn-confirm]").click();await wait();
+ run.shopPawnUI={...run.shopPawnUI,nonce:run.shopPawnUI.nonce+1,remaining:run.shopPawnUI.remaining-1};run.gold+=3;render();
+ for(let i=0;i<6;i++)await wait();
+ expect(sales===beforeStop+1&&document.querySelector(".su-pawn-notice").textContent.includes("stopped"),"partner allowance change did not stop bulk sale");
+ // Selection limited by shared quota and wallet, no overselling.
+ run.shopPawnUI={...run.shopPawnUI,remaining:1,walletRoom:3,nonce:run.shopPawnUI.nonce+1};render();await wait();
+ tiles()[0].querySelector("[data-su-pawn-pick]").click();await wait();
+ expect(tiles().every(t=>t.querySelector("[data-su-pawn-pick]").disabled),"can select beyond wallet or shared allowance");
+ document.querySelector("[data-su-pawn-cancel]").click();await wait();
+
  expect(document.querySelector(".su-pawn-list").scrollHeight>=document.querySelector(".su-pawn-list").clientHeight,"gallery overflow invalid");
  document.querySelector("[data-su-pawn-back]").click();await wait();
  expect(!document.querySelector("dialog").hasAttribute("data-su-pawn-gallery"),"gallery width leaked into upgrades");
@@ -132,10 +172,10 @@ if(!browser) throw Error("Chromium not installed; set BROWSER_PATH.");
 const root=p.resolve(os.tmpdir()), dir=fs.mkdtempSync(p.join(root,"shop-upgrades-test-")),htmlFile=p.join(dir,"ui-test.html");
 try {
  fs.writeFileSync(htmlFile,'<html><meta charset="utf-8"><style>body{background:#142b36;color:#defaff;font:16px Arial}.shop-layout{display:flex;gap:20px}aside{background:#10202e;padding:20px}.shop-stock{flex:1;padding:40px;background:#39505c}</style><body><div id="app"></div><script type="module">'+code+'\n'+test+'</script></body></html>');
- const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=26000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
+ const result=spawnSync(browser,["--headless","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--no-sandbox","--user-data-dir="+p.join(dir,"profile"),"--virtual-time-budget=45000","--dump-dom",pathToFileURL(htmlFile).href],{encoding:"utf8",timeout:45000,maxBuffer:8*1024*1024});
  const match=result.stdout?.match(/<body[^>]*data-result="([^"]+)"/);
  if(result.error||result.status!==0||match?.[1]!=="PASS") throw Error((match?.[1]||result.error||"Browser test failed: "+result.stderr)+" "+result.stdout?.match(/data-error="([^"]+)"/)?.[1]);
- console.log("PASS solo and Tag cart controls, all ten help descriptions and protected Pawn Shop sales, click/focus/rerender, configured tiers and popup lifecycle");
+ console.log("PASS solo and Tag cart controls, all ten help descriptions and protected Pawn Shop multi-select and sequential solo/Tag sales, click/focus/rerender, configured tiers and popup lifecycle");
 } finally {
  const resolved=p.resolve(dir);
  if(p.dirname(resolved)===root&&p.basename(resolved).startsWith("shop-upgrades-test-"))fs.rmSync(resolved,{recursive:true,force:true});

@@ -73,7 +73,7 @@ export async function loadCardRegistry(doc,fetchImpl=globalThis.fetch,importImpl
  }catch{return null}
 }
 export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
- let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnPick=null,pawnPending=null,pawnCardsRef=null,nativeCardImages=null,registryRequest=null;
+ let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnSelected=new Set(),pawnNonce=null,pawnBatch=null,pawnNotice="",pawnCardsRef=null,nativeCardImages=null,registryRequest=null;
  const style=doc.createElement("style");
  style.textContent=`
  [${TILE}],[${SECTION}]{display:none!important}
@@ -125,6 +125,11 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
  #${MODAL} .su-pawn-pagination div{display:flex;gap:6px}
  #${MODAL} .su-pawn-confirm{position:static;background:#102f3e;border:1px solid #75c9dc;border-radius:8px;padding:10px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
  #${MODAL} .su-pawn-confirm strong{flex:1;min-width:160px}
+ #${MODAL} .su-pawn-quantity{display:flex;gap:5px;align-items:center}
+ #${MODAL} .su-pawn-quantity [data-su-pawn-minus]{width:34px;flex:none;padding:6px}
+ #${MODAL} .su-pawn-quantity [data-su-pawn-pick]{flex:1;min-width:0}
+ #${MODAL} .su-pawn-notice{color:#ffdf9b;font-size:13px;margin:6px 0 0}
+ #${MODAL} .su-pawn-quantity button[aria-pressed=true]{border-color:#8ce8ff;background:#195269;color:#d5faff}
  #${MODAL} .su-pawn-confirm button[data-su-pawn-confirm]{color:#ffdfa0;border-color:#cbac60;background:#443722}
  @media(max-width:600px){#${MODAL} .su-pawn-list{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}#${MODAL} .su-pawn-tile{padding:5px}#${MODAL} .su-pawn-meter{flex-basis:80px}#${MODAL} .su-pawn-sort{min-width:110px}#${MODAL} .su-pawn-toolbar{gap:6px}}
  #${MODAL} .su-detail{font-size:12px;color:#afd0dc;line-height:1.4}
@@ -207,17 +212,17 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
    const unique=[...new Set(sources.filter(Boolean))];
    return {src:unique.shift()||"",fallback:unique};
  }
- function pawnRows(run,cards=api.content?.()?.cards||[]){
+ function pawnRows(run,cards=api.content?.()?.cards||[],filter=true){
    const meta=run?.shopPawnUI, codes=meta?.codes||"", pool=run?.pool||[];
    const byId=new Map(cards.map(c=>[Number(c.id),c])), groups=new Map(), blocked=new Set(run?.selected||[]);
    for(const slot of run?.deck_slots||[])for(const pair of slot||[])if(pool[pair[0]]===pair[1])blocked.add(pair[0]);
    for(let i=0;i<codes.length&&i<pool.length;i++){
      const price=Number(codes[i]),cid=pool[i];if(blocked.has(i)||Number(run?.card_marks?.[cid])===1||(price!==3&&price!==5))continue;
      const key=cid+":"+price,old=groups.get(key),card=byId.get(Number(cid));
-     groups.set(key,{index:old?.index??i,cid,price,card,name:card?.name||String(cid),count:(old?.count||0)+1});
+     if(old){old.count++;old.indices.push(i)}else groups.set(key,{index:i,cid,price,card,name:card?.name||String(cid),count:1,indices:[i]});
    }
    const byName=(a,b)=>a.name.localeCompare(b.name)||Number(a.cid)-Number(b.cid);
-   return [...groups.values()].filter(row=>row.name.toLowerCase().includes(pawnSearch.toLowerCase())).sort((a,b)=>{
+   return [...groups.values()].filter(row=>!filter||row.name.toLowerCase().includes(pawnSearch.toLowerCase())).sort((a,b)=>{
      if(pawnSort==="copies")return b.count-a.count||byName(a,b);
      if(pawnSort==="price")return b.price-a.price||byName(a,b);
      return byName(a,b);
@@ -226,10 +231,11 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
  function renderPawn(run){
    popup.toggleAttribute("data-su-pawn-gallery",true);
    const meta=run.shopPawnUI, ready=!!meta?.ready, nonce=meta?.nonce;
-   if(pawnPending&&(pawnPending.nonce!==nonce||pawnPending.until<=Date.now()))pawnPending=null;
-   if(pawnPick&&pawnPick.nonce!==nonce)pawnPick=null;
+   advancePawnBatch(run);
+   if(pawnSelected.size&&(!ready||pawnNonce!==nonce)){pawnSelected.clear();pawnNotice="Selection cleared because shop state changed."}
+   pawnNonce=nonce;
    const cards=api.content?.()?.cards||[];
-   const fingerprint=()=>JSON.stringify(["pawn",run.gold,meta,run.pool,run.selected,run.deck_slots,run.card_marks,pawnSearch,pawnSort,pawnPage,pawnPick?.index,!!pawnPending,cards.length]);
+   const fingerprint=()=>JSON.stringify(["pawn",run.gold,meta,run.pool,run.selected,run.deck_slots,run.card_marks,pawnSearch,pawnSort,pawnPage,[...pawnSelected],pawnBatch&&[pawnBatch.done,pawnBatch.total],pawnNotice,cards.length]);
    // The interval and native mutation observer both call renderPopup.
    // No catalog map, grouping, layout reads or DOM rebuild for an unchanged view.
    if(cards===pawnCardsRef&&fingerprint()===lastKey)return;
@@ -238,8 +244,11 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
    const sortFocused=focus?.hasAttribute?.("data-su-pawn-sort"),focusedPick=focus?.dataset?.suPawnPick;
    const selection=searchFocused?[focus.selectionStart,focus.selectionEnd]:null;
    const scroll=popup.querySelector(".su-pawn-list")?.scrollTop||0;
-   const rows=pawnRows(run,cards),chosen=ready&&pawnPick&&rows.find(r=>r.index===pawnPick.index);
-   if(pawnPick&&!chosen)pawnPick=null;
+   const allRows=pawnRows(run,cards,false),eligible=new Set(allRows.flatMap(r=>r.indices));
+   if([...pawnSelected].some(i=>!eligible.has(i))){pawnSelected.clear();pawnNotice="Selection cleared because card protection changed."}
+   const rows=allRows.filter(r=>r.name.toLowerCase().includes(pawnSearch.toLowerCase()));
+   let total=[...pawnSelected].reduce((sum,i)=>sum+Number(meta.codes[i]),0);
+   if(pawnSelected.size>(meta?.remaining??0)||total>(meta?.walletRoom??Infinity)){pawnSelected.clear();total=0;pawnNotice="Selection cleared because the sale allowance or wallet changed.";}
    const perPage=48,pages=Math.max(1,Math.ceil(rows.length/perPage));
    pawnPage=Math.min(pawnPage,pages-1);
    const visible=rows.slice(pawnPage*perPage,(pawnPage+1)*perPage);
@@ -248,35 +257,74 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
    lastKey=fingerprint();
    popup.querySelector("[data-su-content]").innerHTML=`
     <div class="su-header"><h2>Pawn Shop</h2><span class="su-balance">${Number(run.gold||0).toLocaleString()} coins</span></div>
-    <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards, misprints and starred favourites are protected. Rerolls do not reset your allowance.</p>
+    <p class="su-subtitle">Sell spare cards permanently. Active and saved decks, signatures, golden cards, misprints and starred favourites are protected. Rerolls do not reset your allowance. Select cards and copies, then confirm the total.</p>
     <div class="su-pawn-allowance"><div><strong>${remaining} / ${cap}</strong> sales remaining <span class="su-detail">${isTag(run)?"· Shared team allowance":"· This shop visit"}</span></div><div class="su-pawn-meter" role="progressbar" aria-label="Sales remaining" aria-valuenow="${remaining}" aria-valuemax="${cap}"><span style="width:${progress}%"></span></div></div>
-    <div class="su-pawn-toolbar"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards…" value="${esc(pawnSearch)}"><select data-su-pawn-sort class="su-pawn-sort" aria-label="Sort spare cards"><option value="name" ${pawnSort==="name"?"selected":""}>Name A–Z</option><option value="copies" ${pawnSort==="copies"?"selected":""}>Most spare copies</option><option value="price" ${pawnSort==="price"?"selected":""}>Highest sale price</option></select><button type="button" data-su-pawn-back>Back to upgrades</button></div>
+    <div class="su-pawn-toolbar"><input data-su-pawn-search class="su-pawn-search" aria-label="Search spare cards" placeholder="Search spare cards…" value="${esc(pawnSearch)}"><select data-su-pawn-sort class="su-pawn-sort" aria-label="Sort spare cards"><option value="name" ${pawnSort==="name"?"selected":""}>Name A–Z</option><option value="copies" ${pawnSort==="copies"?"selected":""}>Most spare copies</option><option value="price" ${pawnSort==="price"?"selected":""}>Highest sale price</option></select><button type="button" data-su-pawn-back ${pawnBatch?"disabled":""}>Back to upgrades</button></div>
     <div class="su-pawn-list" aria-label="Eligible spare cards">${!ready?`<p class="su-pawn-empty">${remaining?"Finish the current checkout or choice before selling cards.":"You've used all available sales this shop visit."}</p>`:rows.length?visible.map(r=>{
-      const art=pawnArtwork(r),selected=chosen?.index===r.index;
+      const art=pawnArtwork(r),qty=r.indices.filter(i=>pawnSelected.has(i)).length,selected=qty>0;
+      const addDisabled=!!pawnBatch||qty===r.count||pawnSelected.size>=remaining||total+r.price>(meta.walletRoom??Infinity);
       return `<article class="su-pawn-tile" ${selected?"data-su-chosen":""} ${r.price===5?"data-su-ultra":""}>
         <div class="su-pawn-art" ${!art.src?"data-su-no-art":""}><span class="su-pawn-placeholder">${esc(r.card?.type||"Card artwork unavailable")}</span>${art.src?`<img loading="lazy" decoding="async" draggable="false" src="${esc(art.src)}" data-su-art-id="${r.cid}" data-su-art-fallback="${esc(JSON.stringify(art.fallback))}" alt="${esc(r.name)}">`:""}<span class="su-pawn-count">${r.count} spare</span></div>
         <strong class="su-pawn-name">${esc(r.name)}</strong><span class="su-pawn-type">${esc(r.card?.type||"Card")}${r.price===5?" · Ultra Rare":""}</span>
-        <button type="button" data-su-pawn-pick="${r.index}" aria-label="Sell ${esc(r.name)} for ${r.price} coins" aria-pressed="${selected}" ${pawnPending?"disabled":""}>${selected?"Selected · ":"Sell · "}${r.price} coins</button></article>`
+        <div class="su-pawn-quantity">${selected?`<button type="button" data-su-pawn-minus="${r.index}" aria-label="Remove one ${esc(r.name)}" ${pawnBatch?"disabled":""}>−</button>`:""}<button type="button" data-su-pawn-pick="${r.index}" aria-label="Select ${esc(r.name)} for ${r.price} coins" aria-pressed="${selected}" ${addDisabled?"disabled":""}>${selected?`${qty} selected${qty<r.count?` · +${r.price}`:""}`:`Select · ${r.price} coins`}</button></div></article>`
     }).join(""):`<p class="su-pawn-empty">No eligible spare cards match your search.</p>`}</div>
     ${ready?`<div class="su-pawn-pagination"><span>${rows.length.toLocaleString()} card types · ${rows.reduce((n,r)=>n+r.count,0).toLocaleString()} spare copies</span><div>${pages>1?`<button type="button" data-su-pawn-page="-1" ${pawnPage===0?"disabled":""}>Previous</button><span>Page ${pawnPage+1} / ${pages}</span><button type="button" data-su-pawn-page="1" ${pawnPage+1===pages?"disabled":""}>Next</button>`:""}</div></div>`:""}
-    ${chosen?`<div class="su-pawn-confirm"><strong>Sell one copy of ${esc(chosen.name)} permanently for ${chosen.price} coins?</strong><button type="button" data-su-pawn-confirm ${pawnPending?"disabled":""}>Confirm sale</button><button type="button" data-su-pawn-cancel>Cancel</button></div>`:""}
-    <div class="su-footer"><button type="button" data-su-close>Close</button></div>`;
+    ${pawnBatch?`<div class="su-pawn-confirm" role="status"><strong>Selling ${pawnBatch.done} / ${pawnBatch.total} cards · ${pawnBatch.earned} coins received</strong><button type="button" data-su-pawn-stop>Stop remaining</button></div>`:pawnSelected.size?`<div class="su-pawn-confirm"><strong>${pawnSelected.size} ${pawnSelected.size===1?"card":"cards"} selected · ${total} coins</strong><button type="button" data-su-pawn-confirm>Confirm sale · ${total} coins</button><button type="button" data-su-pawn-cancel>Clear selection</button></div>`:""}
+    ${pawnNotice?`<p class="su-pawn-notice" role="status">${esc(pawnNotice)}</p>`:""}
+    <div class="su-footer"><button type="button" data-su-close ${pawnBatch?"disabled":""}>Close</button></div>`;
    const grid=popup.querySelector(".su-pawn-list");if(grid)grid.scrollTop=scroll;
    if(searchFocused){const next=popup.querySelector("[data-su-pawn-search]");next?.focus({preventScroll:true});if(selection)next?.setSelectionRange(...selection)}
    else if(sortFocused)popup.querySelector("[data-su-pawn-sort]")?.focus({preventScroll:true});
    else if(focusedPick!==undefined)popup.querySelector(`[data-su-pawn-pick="${focusedPick}"]`)?.focus({preventScroll:true});
  }
- function sellPawn(run){
-   const meta=run?.shopPawnUI, choice=pawnPick;
-   if(!meta?.ready||!choice||choice.nonce!==meta.nonce||pawnPending)return;
-   if(!pawnRows(run).some(r=>r.index===choice.index))return;
-   const token=-(2**50)-meta.nonce*65536-choice.index;
-   if(!Number.isSafeInteger(token)||token<=-(2**51)||token>-(2**50))return;
+ // Bulk sale uses the native authoritative single-copy command. Never send the
+ // next physical index until the preceding removal is confirmed by fresh state.
+ function pawnSnapshot(run){
+   return {key:runKey(run)+":"+isTag(run)+":"+String(run[UI]?.seat??""),pool:[...(run.pool||[])],gold:Number(run.gold),remaining:run.shopPawnUI?.remaining,nonce:run.shopPawnUI?.nonce};
+ }
+ function samePawnState(a,b){return a.key===b.key&&a.gold===b.gold&&a.remaining===b.remaining&&JSON.stringify(a.pool)===JSON.stringify(b.pool)}
+ function finishPawnBatch(message){pawnBatch=null;pawnSelected.clear();pawnNotice=message;lastKey="";}
+ function advancePawnBatch(run){
+   const b=pawnBatch;if(!b)return;
+   const now=Date.now(),snap=pawnSnapshot(run),meta=run.shopPawnUI;
+   if(b.pending){
+     if(samePawnState(snap,b.pending.after)&&snap.nonce!==b.pending.before.nonce){
+       b.done++;b.earned+=b.pending.price;b.pending=null;b.snapshot=snap;b.nextAt=now+350;
+       if(!b.queue.length){finishPawnBatch(`Sold ${b.done} ${b.done===1?"card":"cards"} for ${b.earned} coins.`);return;}
+     }else if(!samePawnState(snap,b.pending.before)||snap.nonce!==b.pending.before.nonce||now>=b.pending.until){
+       finishPawnBatch(`Sale stopped after ${b.done} confirmed cards. Shop state changed or no confirmation arrived. Check your collection before retrying.`);return;
+     }else return;
+   }
+   if(b.stop){finishPawnBatch(`Stopped after ${b.done} confirmed cards (${b.earned} coins).`);return;}
+   if(!meta?.ready||!samePawnState(snap,b.snapshot)||snap.nonce!==b.snapshot.nonce){finishPawnBatch(`Sale stopped after ${b.done} confirmed cards. Shop state changed.`);return;}
+   if(now<b.nextAt)return;
+   const next=b.queue[0],available=pawnRows(run,undefined,false).some(r=>r.price===next.price&&r.cid===next.cid&&r.indices.includes(next.index));
+   if(!available||!meta.remaining||next.price>(meta.walletRoom??Infinity)){finishPawnBatch(`Sale stopped after ${b.done} confirmed cards. Remaining cards are no longer eligible.`);return;}
+   const token=-(2**50)-meta.nonce*65536-next.index;
+   if(!Number.isSafeInteger(token)||token<=-(2**51)||token>-(2**50)){finishPawnBatch("Sale stopped: invalid quote.");return;}
+   const after={...snap,pool:snap.pool.filter((_,i)=>i!==next.index),gold:snap.gold+next.price,remaining:snap.remaining-1};
+   b.queue.shift();b.pending={before:snap,after,price:next.price,until:now+8000};
    const proxy=doc.createElement("button");proxy.type="button";proxy.hidden=true;proxy.dataset.index=String(token);
    if(isTag(run))proxy.dataset.tag="relic-lock";else proxy.dataset.do="relic-lock";
-   doc.body.append(proxy);pawnPending={nonce:meta.nonce,until:Date.now()+3000};pawnPick=null;
-   try{proxy.click()}finally{proxy.remove()}
+   doc.body.append(proxy);try{proxy.click()}finally{proxy.remove()}
    lastKey="";schedule();
+ }
+ function sellPawn(run){
+   const meta=run?.shopPawnUI;if(!meta?.ready||!pawnSelected.size||pawnNonce!==meta.nonce||pawnBatch)return;
+   const valid=new Map(pawnRows(run,undefined,false).flatMap(r=>r.indices.map(index=>[index,{index,cid:r.cid,price:r.price}])));
+   const queue=[...pawnSelected].sort((a,b)=>b-a).map(i=>valid.get(i));
+   if(queue.some(x=>!x)||queue.length>meta.remaining||queue.reduce((n,x)=>n+x.price,0)>(meta.walletRoom??Infinity))return;
+   // Descending physical indices mean no later queued index shifts on removal.
+   pawnBatch={queue,total:queue.length,done:0,earned:0,snapshot:pawnSnapshot(run),nextAt:0,pending:null,stop:false};
+   pawnSelected.clear();pawnNotice="";lastKey="";renderPopup();
+ }
+ function pickPawn(run,index,remove=false){
+   const meta=run?.shopPawnUI;if(!meta?.ready||pawnBatch||pawnNonce!==meta.nonce)return;
+   const row=pawnRows(run,undefined,false).find(r=>r.index===index);if(!row)return;
+   if(remove){const picked=row.indices.filter(i=>pawnSelected.has(i)).pop();if(picked!==undefined)pawnSelected.delete(picked);}
+   else{const i=row.indices.find(i=>!pawnSelected.has(i)),total=[...pawnSelected].reduce((n,j)=>n+Number(meta.codes[j]),0);
+     if(i!==undefined&&pawnSelected.size<meta.remaining&&total+row.price<=(meta.walletRoom??Infinity))pawnSelected.add(i);}
+   pawnNotice="";lastKey="";renderPopup();
  }
  function renderPopup(){
    const run=runNow();if(!popup?.open||!run||!rootNow())return;
@@ -311,19 +359,21 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
    if(!popup){
      popup=doc.createElement("dialog");popup.id=MODAL;popup.setAttribute("aria-label","Shop upgrades");const content=doc.createElement("div");content.setAttribute("data-su-content","");popup.append(content);doc.body.append(popup);
      popup.addEventListener("click",e=>{const target=e.target.closest("button");if(!target)return;
-       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;lastKey="";requestCardRegistry();renderPopup();return}
-       if(target.hasAttribute("data-su-pawn-back")){pawnOpen=false;pawnPick=null;lastKey="";renderPopup();return}
-       if(target.dataset.suPawnPage!==undefined){pawnPage=Math.max(0,pawnPage+Number(target.dataset.suPawnPage));pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup();return}
-       if(target.hasAttribute("data-su-pawn-cancel")){pawnPick=null;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-open")){pawnOpen=true;pawnSearch="";pawnSort="name";pawnPage=0;pawnSelected.clear();pawnNonce=null;pawnNotice="";lastKey="";requestCardRegistry();renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-back")){if(pawnBatch)return;pawnOpen=false;pawnSelected.clear();pawnNotice="";lastKey="";renderPopup();return}
+       if(target.dataset.suPawnPage!==undefined){pawnPage=Math.max(0,pawnPage+Number(target.dataset.suPawnPage));popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-cancel")){pawnSelected.clear();lastKey="";renderPopup();return}
+       if(target.hasAttribute("data-su-pawn-stop")){if(pawnBatch)pawnBatch.stop=true;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-pawn-confirm")){sellPawn(runNow());return}
-       if(target.dataset.suPawnPick!==undefined){const run=runNow();pawnPick={nonce:run?.shopPawnUI?.nonce,index:Number(target.dataset.suPawnPick)};lastKey="";renderPopup();return}
+       if(target.dataset.suPawnMinus!==undefined){pickPawn(runNow(),Number(target.dataset.suPawnMinus),true);return}
+       if(target.dataset.suPawnPick!==undefined){pickPawn(runNow(),Number(target.dataset.suPawnPick));return}
        if(target.dataset.suInfo){helpTrack=helpTrack===target.dataset.suInfo?null:target.dataset.suInfo;lastKey="";renderPopup();return}
        if(target.hasAttribute("data-su-close")){popup.close();return}
        if(target.hasAttribute("data-su-buy")){const btn=buyButton(runNow());if(!btn||btn.disabled||!upgradeInCart(runNow()))return;popup.close();btn.click();return}
        if(target.dataset.suTrack){const run=runNow(),offer=upgradeOffer(run,target.dataset.suTrack);if(offer)toggle(run,offer,selected(run,offer))}
      });
-     popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
-     popup.addEventListener("change",e=>{if(e.target?.hasAttribute("data-su-pawn-sort")){pawnSort=e.target.value;pawnPage=0;pawnPick=null;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
+     popup.addEventListener("input",e=>{if(e.target?.hasAttribute("data-su-pawn-search")){pawnSearch=e.target.value;pawnPage=0;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
+     popup.addEventListener("change",e=>{if(e.target?.hasAttribute("data-su-pawn-sort")){pawnSort=e.target.value;pawnPage=0;popup.querySelector(".su-pawn-list").scrollTop=0;lastKey="";renderPopup()}});
      popup.addEventListener("error",e=>{
        const img=e.target;if(!img?.matches?.("img[data-su-art-fallback]"))return;
        let fallback=[];try{fallback=JSON.parse(img.dataset.suArtFallback||"[]")}catch{}
@@ -338,9 +388,10 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
        if(next&&next!==current){img.src=next;return}
        img.closest(".su-pawn-art")?.setAttribute("data-su-no-art","");
      },true);
-     popup.addEventListener("close",()=>{if(popup.open)return;lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}});
+     popup.addEventListener("cancel",e=>{if(pawnBatch){e.preventDefault();pawnBatch.stop=true;lastKey="";renderPopup()}});
+     popup.addEventListener("close",()=>{if(popup.open)return;lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnSelected.clear();pawnNonce=null;pawnBatch=null;pawnNotice="";if(timer){clearInterval(timer);timer=null}});
    }
-   lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnSort="name";pawnPage=0;pawnPick=null;pawnPending=null;if(timer){clearInterval(timer);timer=null}popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
+   lastKey="";helpTrack=null;pawnOpen=false;pawnSearch="";pawnSort="name";pawnPage=0;pawnSelected.clear();pawnNonce=null;pawnBatch=null;pawnNotice="";if(timer){clearInterval(timer);timer=null}popup.showModal();renderPopup();timer=setInterval(renderPopup,220);
  }
  function badgeStock(root,run){
    for(const art of root.querySelectorAll(".product-art[data-shop-item]")){

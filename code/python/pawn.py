@@ -129,10 +129,12 @@ def view(run, blocked=False):
     if not INSTALLED or not isinstance(run, dict) or not capacity(run) or run.get("stage") != "shop":
         return None
     try:
+        import content
         ready = eligible_state(run) and not blocked and remaining(run) > 0
         codes = quotes(run) if ready else ""
         return {"remaining": remaining(run), "cap": capacity(run), "ready": bool(ready),
-                "codes": codes, "nonce": nonce(run, codes) if ready else 0}
+                "codes": codes, "nonce": nonce(run, codes) if ready else 0,
+                "walletRoom": max(0, content.MAX_COINS - int(run.get("gold", 0)))}
     except (AttributeError, KeyError, ValueError, TypeError, IndexError):
         return {"remaining": remaining(run), "cap": capacity(run), "ready": False, "codes": "", "nonce": 0}
 
