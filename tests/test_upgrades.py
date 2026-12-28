@@ -79,12 +79,12 @@ class Upgrades(unittest.TestCase):
                 "cursed_relics":SimpleNamespace(require_choice=lambda r:None)}
         with patch.dict(sys.modules,native),patch.object(pawn,"INSTALLED",True):
             r={"stage":"shop","loop":0,"round":3,"gold":20,"tag_seat":0,
-               "pool":[1,2,3,4,5,6,7,1,1,1,1,1],"selected":[1],
+               "pool":[1,2,3,4,5,6,7]+[1]*12,"selected":[1],
                "deck_slots":[[[3,4]],None,None],"card_mods":{"4":[5,5]},
                "guaranteed":[6],"golden_cards":[7],"new_cards_from":8,
                su.LEVELS:{"pawn":1}}
             q=pawn.view(r);self.assertEqual(q["codes"][:7],"3050000")
-            self.assertEqual(q["remaining"],5)
+            self.assertEqual(q["remaining"],10)
             original=r["pool"][:]
             for index in (1,3,4,5,6):
                 with self.assertRaises(ValueError):pawn.sell(r,pawn.token_for(r,q["codes"],index))
@@ -97,14 +97,30 @@ class Upgrades(unittest.TestCase):
             self.assertEqual(r["new_cards_from"],7)
             with self.assertRaises(ValueError):pawn.sell(r,token)
             q=pawn.view(r);self.assertEqual(pawn.sell(r,pawn.token_for(r,q["codes"],1))["coins"],5)
-            for _ in range(3):
+            for _ in range(8):
                 q=pawn.view(r);index=q["codes"].index("3")
                 pawn.sell(r,pawn.token_for(r,q["codes"],index))
             self.assertEqual(pawn.remaining(r),0)
             r["shop_rerolls"]=6
             self.assertFalse(pawn.view(r)["ready"])
             r["round"]+=1
-            self.assertEqual(pawn.remaining(r),5)
+            self.assertEqual(pawn.remaining(r),10)
+
+    def test_pawn_double_allowance_saved_usage_and_max_tier(self):
+        pawn=su.pawn
+        for tier in range(4):
+            run={"stage":"shop","loop":2,"round":4,su.LEVELS:{"pawn":tier},
+                 pawn.COUNTER:{"visit":[2,4],"count":5}}
+            self.assertEqual(pawn.capacity(run),tier*10)
+            self.assertEqual(pawn.remaining(run),max(0,tier*10-5))
+        run[su.LEVELS]["pawn"]=3
+        for sold in range(31):
+            run[pawn.COUNTER]["count"]=sold
+            self.assertEqual(pawn.remaining(run),30-sold)
+        run["shop_rerolls"]=10
+        self.assertEqual(pawn.remaining(run),0)
+        run["round"]+=1
+        self.assertEqual(pawn.remaining(run),30)
 
     def test_late_tag_command_wrappers_restore_missing_offers(self):
         class TagCampaign:

@@ -2,11 +2,18 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.2",
+      "date": "2026-12-28",
+      "notes": [
+        "Doubled Pawn Shop capacity to 10/20/30 card sales per shop visit across its three tiers. Existing sales count toward the new allowance; rerolls do not reset it. Prices and deck protections are unchanged."
+      ]
+    },
     {
       "version": "1.2.1",
       "notes": [

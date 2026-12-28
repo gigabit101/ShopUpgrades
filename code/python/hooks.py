@@ -24,7 +24,7 @@ TRACKS = {
     "reservation": ("Reservation Desk", 1, (50, 200, 350), "Each tier allows one card or booster reservation."),
     "reroll": ("Reroll Pass", 10, (50, 200, 350), "Each tier reduces paid rerolls by 10%."),
     "workshop": ("Pack Workshop", 1, (70, 280, 450), "Each tier adds one card to offered booster packs."),
-    "pawn": ("Pawn Shop", 5, (30, 80, 150), "Sell up to five more spare cards per shop visit."),
+    "pawn": ("Pawn Shop", pawn.SALES_PER_TIER, (30, 80, 150), "Sell up to ten more spare cards per shop visit."),
 }
 INSTALLED = False
 

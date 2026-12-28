@@ -22,6 +22,8 @@ assert.deepEqual(Object.keys(UPGRADE_HELP).sort(),TRACKS.map(t=>t.id).sort());
 assert.ok(UPGRADE_HELP.bargain.includes("30%"));
 assert.ok(UPGRADE_HELP.reservation.includes("lock button"));
 assert.ok(UPGRADE_HELP.workshop.includes("random-seeded"));
+assert.ok(UPGRADE_HELP.pawn.includes("10 more sales"));
+assert.equal(TRACKS.find(t=>t.id==="pawn").slots,10);
 const reroll=TRACKS.find(t=>t.id==="reroll");
 assert.equal(tierSummary(reroll,1,3),"10% off paid rerolls · Next: 20% off");
 assert.equal(tierSummary(reroll,3,3),"30% off paid rerolls · Fully upgraded");

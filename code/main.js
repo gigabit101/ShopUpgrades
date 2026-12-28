@@ -10,7 +10,7 @@ export const TRACKS=[
  {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[50,200,350]},
  {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[50,200,350]},
  {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[70,280,450]},
- {id:"pawn",name:"Pawn Shop",icon:"₵",color:"#f6c77c",slots:5,unit:"card sales per visit",prices:[30,80,150]}
+ {id:"pawn",name:"Pawn Shop",icon:"₵",color:"#f6c77c",slots:10,unit:"card sales per visit",prices:[30,80,150]}
 ];
 export const UPGRADE_HELP={
  relic:"Adds 1 extra eligible relic offer per tier to the current shop and every future stock. If the relic pool is exhausted, fewer offers may appear.",
@@ -22,7 +22,7 @@ export const UPGRADE_HELP={
  reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
  reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
  workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same.",
- pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 5 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards and misprints are protected."
+ pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 10 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards and misprints are protected."
 };
 export function tierSummary(track,level,cap){
  const end=cap===0?"Disabled":level>=cap?"Fully upgraded":null;

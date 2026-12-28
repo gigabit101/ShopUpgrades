@@ -13,6 +13,8 @@ LEVELS = "shop_upgrades_levels"
 BOUND = 1 << 50
 SLOTS = 1 << 16
 NONCES = 1 << 34
+SALES_PER_TIER = 10
+MAX_TIERS = 3
 INSTALLED = False
 SOLO_VIEW = False
 
@@ -20,7 +22,7 @@ SOLO_VIEW = False
 def capacity(run):
     values = run.get(LEVELS)
     level = values.get("pawn", 0) if isinstance(values, dict) else 0
-    return 5 * min(3, max(0, level)) if type(level) is int else 0
+    return SALES_PER_TIER * min(MAX_TIERS, max(0, level)) if type(level) is int else 0
 
 
 def visit(run):
@@ -32,7 +34,7 @@ def used(run):
     if not isinstance(row, dict) or row.get("visit") != visit(run):
         return 0
     n = row.get("count")
-    return max(0, min(15, n)) if type(n) is int else 0
+    return max(0, min(SALES_PER_TIER * MAX_TIERS, n)) if type(n) is int else 0
 
 
 def remaining(run):
