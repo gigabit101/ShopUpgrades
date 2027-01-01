@@ -1,16 +1,16 @@
 // Presentation only. Every purchase uses a native cart item and native checkout.
 const KEY="shop_upgrades_levels", PREFIX="shop_upgrades_", UI="shopUpgradesUI";
 export const TRACKS=[
- {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[50,200,350,550,800]},
- {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[30,120,200,300,450]},
- {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[40,160,260,400,600]},
- {id:"bargain",name:"Bargain Bin",icon:"◇",color:"#f3bc72",slots:1,unit:"discounted slots",prices:[40,160,280]},
- {id:"specialist",name:"Specialist Counter",icon:"◎",color:"#7adcd0",slots:1,unit:"deck-matched slots",prices:[55,220,360]},
- {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[70,280,450]},
- {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[50,200,350]},
- {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[50,200,350]},
- {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[70,280,450]},
- {id:"pawn",name:"Pawn Shop",icon:"₵",color:"#f6c77c",slots:10,unit:"card sales per visit",prices:[30,80,150]}
+ {id:"relic",name:"Relic Shelf",icon:"✦",color:"#79dcf5",slots:1,unit:"relic slots",prices:[25,100,175,275,400]},
+ {id:"single",name:"Card Display",icon:"▥",color:"#9be6b9",slots:2,unit:"single-card slots",prices:[15,60,100,150,225]},
+ {id:"pack",name:"Booster Rack",icon:"▣",color:"#f5d283",slots:1,unit:"booster slots",prices:[20,80,130,200,300]},
+ {id:"bargain",name:"Bargain Bin",icon:"◇",color:"#f3bc72",slots:1,unit:"discounted slots",prices:[20,80,140]},
+ {id:"specialist",name:"Specialist Counter",icon:"◎",color:"#7adcd0",slots:1,unit:"deck-matched slots",prices:[28,110,180]},
+ {id:"premium",name:"Premium Display",icon:"★",color:"#e7c181",slots:1,unit:"premium slots",prices:[35,140,225]},
+ {id:"reservation",name:"Reservation Desk",icon:"🔒",color:"#afc9f8",slots:1,unit:"reservations",prices:[25,100,175]},
+ {id:"reroll",name:"Reroll Pass",icon:"⟳",color:"#abb9fd",slots:10,unit:"% off paid rerolls",prices:[25,100,175]},
+ {id:"workshop",name:"Pack Workshop",icon:"▤",color:"#c5a3f6",slots:1,unit:"cards per booster",prices:[35,140,225]},
+ {id:"pawn",name:"Pawn Shop",icon:"₵",color:"#f6c77c",slots:10,base:10,unit:"card sales per visit",prices:[15,40,75]}
 ];
 export const UPGRADE_HELP={
  relic:"Adds 1 extra eligible relic offer per tier to the current shop and every future stock. If the relic pool is exhausted, fewer offers may appear.",
@@ -22,10 +22,11 @@ export const UPGRADE_HELP={
  reservation:"Reserve 1 single card or booster per tier using the lock button on its shop tile. Reserved items keep their advertised prices through rerolls and later shops, while eligible. Buying or releasing an item frees its reservation.",
  reroll:"Reduces paid shop reroll costs by 10% per tier, up to 30%. Free rerolls stay free. The discount applies to future paid rerolls immediately.",
  workshop:"Adds 1 extra eligible card per tier to ordinary shop boosters. Already reserved, revealed, forced, random-seeded and custom-layout packs are excluded. The price stays the same.",
- pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. Each tier permits 10 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards, misprints and starred favourites are protected."
+ pawn:"Sell spare cards for 3 coins each or 5 coins for Ultra Rares. 10 sales are available from the first shop without buying an upgrade; each upgrade permits 10 more sales per shop visit (shared in Tag); rerolls do not reset the allowance. Active and saved decks, signature cards, golden cards, misprints and starred favourites are protected."
 };
 export function tierSummary(track,level,cap){
  const end=cap===0?"Disabled":level>=cap?"Fully upgraded":null;
+ if(track.id==="pawn"){const n=cap===0?0:track.base+level*track.slots;return cap===0?"Disabled":`${n} card sales per visit · ${end||"Next: "+(n+track.slots)+" total"}`;}
  if(track.id==="reroll")return `${level*10}% off paid rerolls${end?" · "+end:` · Next: ${(level+1)*10}% off`}`;
  return `+${level*track.slots} ${track.unit} active${end?" · "+end:` · Next: +${(level+1)*track.slots} total`}`;
 }
@@ -335,7 +336,7 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
       const cap=Math.max(level,config.caps[t.id],offer?.item.upgrade_rank||0);
       const nextPrice=level<t.prices.length?Math.max(1,Math.floor((t.prices[level]*config.percent+50)/100)):0;
       return {t,level,cap,nextPrice,offer,sel,other,enabled:canSelect(run,offer,sel)};});
-   const fingerprint=JSON.stringify([run.gold,total,checkout,config,helpTrack,data.map(d=>[d.level,d.cap,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks]);
+   const fingerprint=JSON.stringify([run.gold,total,checkout,config,helpTrack,data.map(d=>[d.level,d.cap,d.offer?.item.id,d.offer?.item.price,d.sel,d.other,d.enabled]),run[UI]?.locks,run.shopPawnUI?.cap??0]);
    if(fingerprint===lastKey)return;lastKey=fingerprint;
    const focused=doc.activeElement?.dataset?.suInfo;
    popup.querySelector("[data-su-content]").innerHTML=`
@@ -344,10 +345,10 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
      <div class="su-grid">${data.map(({t,level,cap,nextPrice,offer,sel,other,enabled})=>{
        const label=cap===0?"Disabled":level>=cap?"Maximum":other?"Partner selected":sel?"Remove from cart":offer?`${offer.item.price} coins${enabled?" · Add":""}`:`${nextPrice} coins · Next stock`;
        return `<section class="su-card"><span class="su-icon" style="color:${t.color}">${t.icon}</span><div>
-       <div class="su-title"><h3>${t.name} <span class="su-detail">Tier ${level}/${cap}</span></h3><button type="button" class="su-info" data-su-info="${t.id}" aria-label="About ${esc(t.name)}" aria-expanded="${helpTrack===t.id}" aria-controls="su-help-${t.id}" title="${esc(UPGRADE_HELP[t.id])}">i</button></div>
+       <div class="su-title"><h3>${t.name} <span class="su-detail">${t.id==="pawn"?"Upgrades":"Tier"} ${level}/${cap}</span></h3><button type="button" class="su-info" data-su-info="${t.id}" aria-label="About ${esc(t.name)}" aria-expanded="${helpTrack===t.id}" aria-controls="su-help-${t.id}" title="${esc(UPGRADE_HELP[t.id])}">i</button></div>
        <div class="su-detail">${esc(tierSummary(t,level,cap))}</div>
        <div class="su-progress" aria-hidden="true">${Array.from({length:cap},(_,i)=>i+1).map(n=>`<i class="su-pip ${n<=level?"on":""}"></i>`).join("")}</div></div>
-       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button>${t.id==="pawn"&&level>0?`<button type="button" data-su-pawn-open>Sell cards</button>`:""}
+       <button type="button" data-su-track="${t.id}" class="${sel?"su-selected":""}" ${!enabled?"disabled":""}>${esc(label)}</button>${t.id==="pawn"&&run.shopPawnUI?.cap>0?`<button type="button" data-su-pawn-open>Sell cards</button>`:""}
        <div class="su-help" id="su-help-${t.id}" ${helpTrack===t.id?"":"hidden"}>${esc(UPGRADE_HELP[t.id])}</div></section>`;
      }).join("")}</div>
      <p class="su-note">${isTag(run)?"Shared team upgrades. Add to the cart and both players press the normal Buy button.":"Add upgrades to the normal shop cart."} One tier per track per stock; next tiers appear after restocking. Checkout includes the entire shared cart when an upgrade is selected.</p>

@@ -28,8 +28,14 @@ const reroll=TRACKS.find(t=>t.id==="reroll");
 assert.equal(tierSummary(reroll,1,3),"10% off paid rerolls · Next: 20% off");
 assert.equal(tierSummary(reroll,3,3),"30% off paid rerolls · Fully upgraded");
 console.log("PASS all ten upgrade help descriptions and exact percentage summaries");
-assert.deepEqual(Object.fromEntries(TRACKS.map(t=>[t.id,t.prices[0]])),{relic:50,single:30,pack:40,bargain:40,specialist:55,premium:70,reservation:50,reroll:50,workshop:70,pawn:30});
-console.log("PASS reduced first-tier costs");
+assert.deepEqual(Object.fromEntries(TRACKS.map(t=>[t.id,t.prices[0]])),{relic:25,single:15,pack:20,bargain:20,specialist:28,premium:35,reservation:25,reroll:25,workshop:35,pawn:15});
+const pawn=TRACKS.find(t=>t.id==="pawn");
+assert.equal(pawn.base,10);
+assert.match(tierSummary(pawn,0,3),/^10 card sales per visit.*Next: 20 total$/);
+assert.match(tierSummary(pawn,1,3),/^20 card sales per visit.*Next: 30 total$/);
+assert.match(tierSummary(pawn,3,3),/^40 card sales per visit.*Fully upgraded$/);
+assert.equal(tierSummary(pawn,0,0),"Disabled");
+console.log("PASS halved base costs and free Pawn Shop allowance");
 
 const bundled='import{a as irrelevant,Mt as cardImages,Nt as init_card_assets}from"./client-mod-loader-DgXs3paZ.js";';
 assert.deepEqual(cardRegistryBinding(bundled),{file:"client-mod-loader-DgXs3paZ.js",name:"Mt"});

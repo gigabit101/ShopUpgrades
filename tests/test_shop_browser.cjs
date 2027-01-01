@@ -4,7 +4,7 @@ const test=`
 const app=document.getElementById("app");window.addEventListener("error",e=>document.body.dataset.error=e.message);
 let run={history_mode:"solo",started_at:1,round:1,shop_rerolls:0,gold:420,character:0,shop:[]};
 const mk=(id,rank,price)=>({kind:"mod",id:"shop_upgrades_"+id+"_"+rank,upgrade_track:id,upgrade_rank:rank,price,sold:false});
-run.shop=[{kind:"artifact",id:"base",price:45,sold:false,shop_upgrade_bonus:"bargain"},mk("relic",1,100),mk("single",1,60),mk("pack",1,80),{kind:"mod",id:"other_mod",price:50,sold:false}];
+run.shop=[{kind:"artifact",id:"base",price:45,sold:false,shop_upgrade_bonus:"bargain"},mk("relic",1,25),mk("single",1,15),mk("pack",1,20),{kind:"mod",id:"other_mod",price:50,sold:false}];
 let picks=new Set(),tag=false,checkout=0,sales=0,lastTransport='';
 function render(){
  let total=[...new Set([...picks,...(tag?(run.shopUpgradesUI?.carts[1]||[]):[])])].reduce((s,i)=>s+run.shop[i].price,0);
@@ -41,7 +41,7 @@ try{
  expect(!document.querySelector(".mod-shop-items").hasAttribute("data-shop-upgrades-hide-section"),"other mod's section hidden");
  document.querySelector("[data-shop-upgrades-open]").click();
  await wait();expect(document.querySelector("dialog[open]"),"popup not open");
- expect(document.querySelector("[data-su-track=relic]").textContent.includes("100"),"incorrect price");
+ expect(document.querySelector("[data-su-track=relic]").textContent.includes("25"),"incorrect price");
  expect(document.querySelectorAll("[data-su-info]").length===10,"missing upgrade info buttons");
  for(const item of document.querySelectorAll("[data-su-info]")){
    expect(item.title.length>50&&item.getAttribute("aria-controls"),"missing hover help");
@@ -62,7 +62,7 @@ try{
  document.querySelector("[data-su-track=relic]").click();await wait();expect(picks.has(1),"solo native cart not selected");
  expect(document.querySelector("[data-su-track=relic]").textContent.includes("Remove"),"selection state stale");
  document.querySelector("[data-su-buy]").click();await wait();
- expect(checkout===1&&run.gold===320&&run.shop_upgrades_levels.relic===1,"solo checkout or close failed");
+ expect(checkout===1&&run.gold===395&&run.shop_upgrades_levels.relic===1,"solo checkout or close failed");
  tag=true;run.history_mode="tag";run.shopUpgradesUI={seat:0,carts:[[],[0]],locks:[null,null],paused:false,choosing:false,revision:1,config:{percent:50,caps:{relic:5,single:3,pack:1}}};render();await wait();
  document.querySelector("[data-shop-upgrades-open]").click();await wait();
  expect(document.querySelector("[data-su-buy]").disabled,"partner normal card incorrectly enabled upgrade checkout");
@@ -75,12 +75,14 @@ try{
  document.querySelector("[data-su-buy]").click();await wait();expect(checkout===2&&run.shop_upgrades_levels.single===1,"Tag checkout did not use native button");
  // Render a large collection in the actual Pawn Shop dialog. One protected
  // active copy and one saved-deck copy must remain hidden even if quoted.
- run.shop_upgrades_levels.pawn=1;
+ run.shop_upgrades_levels.pawn=0;
  run.pool=[100,100,200,300,400,...cards.slice(4).map(c=>c.id)];
  run.selected=[2];run.deck_slots=[[[4,400]]];
  run.shopPawnUI={ready:true,nonce:31,cap:10,remaining:10,codes:"33353"+"3".repeat(51)};
  run.shopUpgradesUI.carts=[[],[]];render();await wait();
  document.querySelector("[data-shop-upgrades-open]").click();await wait();
+ expect(document.querySelector("[data-su-pawn-open]"),"tier zero Pawn Shop is not accessible");
+ expect(document.querySelector("[data-su-info=pawn]").closest(".su-card").textContent.includes("10 card sales per visit"),"free quota not shown");
  document.querySelector("[data-su-pawn-open]").click();expect(document.querySelector("[data-su-pawn-gallery]"),"click did not switch to gallery");await wait();
  const tiles=()=>[...document.querySelectorAll(".su-pawn-tile")];
  expect(tiles().length===48,"gallery must page at 48 cards: "+tiles().length);
@@ -161,6 +163,8 @@ try{
  expect(document.querySelector(".su-pawn-list").scrollHeight>=document.querySelector(".su-pawn-list").clientHeight,"gallery overflow invalid");
  document.querySelector("[data-su-pawn-back]").click();await wait();
  expect(!document.querySelector("dialog").hasAttribute("data-su-pawn-gallery"),"gallery width leaked into upgrades");
+ run.shop_upgrades_levels.pawn=1;run.shopPawnUI.cap=20;render();await wait();
+ expect(document.querySelector("[data-su-info=pawn]").closest(".su-card").textContent.includes("20 card sales per visit"),"paid upgrade quota not shown");
  document.querySelector("[data-su-close]").click();await wait();
  document.querySelector("[data-shop-upgrades-open]").click();await wait();app.innerHTML="<div>Next duel</div>";await wait();
  expect(!document.querySelector("dialog[open]"),"stale popup across screens");

@@ -13,18 +13,30 @@ UI = "shopUpgradesUI"
 MOD_ID = "shop-upgrades"
 MAX_TIERS = 5
 PRICE_PERCENTS = (25, 50, 75, 100, 125, 150, 200)
-PRICE_VERSION = 2
+PRICE_VERSION = 3
 TRACKS = {
-    "relic": ("Relic Shelf", 1, (50, 200, 350, 550, 800), "Each tier adds one relic slot."),
-    "single": ("Card Display", 2, (30, 120, 200, 300, 450), "Each tier adds two single-card slots."),
-    "pack": ("Booster Rack", 1, (40, 160, 260, 400, 600), "Each tier adds one booster-pack slot."),
-    "bargain": ("Bargain Bin", 1, (40, 160, 280), "Each tier adds a discounted extra card or relic."),
-    "specialist": ("Specialist Counter", 1, (55, 220, 360), "Each tier adds a deck-matched card slot."),
-    "premium": ("Premium Display", 1, (70, 280, 450), "Each tier adds a higher-rarity stock slot."),
-    "reservation": ("Reservation Desk", 1, (50, 200, 350), "Each tier allows one card or booster reservation."),
-    "reroll": ("Reroll Pass", 10, (50, 200, 350), "Each tier reduces paid rerolls by 10%."),
-    "workshop": ("Pack Workshop", 1, (70, 280, 450), "Each tier adds one card to offered booster packs."),
-    "pawn": ("Pawn Shop", pawn.SALES_PER_TIER, (30, 80, 150), "Sell up to ten more spare cards per shop visit."),
+    "relic": ("Relic Shelf", 1, (25, 100, 175, 275, 400), "Each tier adds one relic slot."),
+    "single": ("Card Display", 2, (15, 60, 100, 150, 225), "Each tier adds two single-card slots."),
+    "pack": ("Booster Rack", 1, (20, 80, 130, 200, 300), "Each tier adds one booster-pack slot."),
+    "bargain": ("Bargain Bin", 1, (20, 80, 140), "Each tier adds a discounted extra card or relic."),
+    "specialist": ("Specialist Counter", 1, (28, 110, 180), "Each tier adds a deck-matched card slot."),
+    "premium": ("Premium Display", 1, (35, 140, 225), "Each tier adds a higher-rarity stock slot."),
+    "reservation": ("Reservation Desk", 1, (25, 100, 175), "Each tier allows one card or booster reservation."),
+    "reroll": ("Reroll Pass", 10, (25, 100, 175), "Each tier reduces paid rerolls by 10%."),
+    "workshop": ("Pack Workshop", 1, (35, 140, 225), "Each tier adds one card to offered booster packs."),
+    "pawn": ("Pawn Shop", pawn.SALES_PER_TIER, (15, 40, 75), "Sell up to ten more spare cards per shop visit."),
+}
+LEGACY_PRICES = {
+    "relic": (50, 200, 350, 550, 800),
+    "single": (30, 120, 200, 300, 450),
+    "pack": (40, 160, 260, 400, 600),
+    "bargain": (40, 160, 280),
+    "specialist": (55, 220, 360),
+    "premium": (70, 280, 450),
+    "reservation": (50, 200, 350),
+    "reroll": (50, 200, 350),
+    "workshop": (70, 280, 450),
+    "pawn": (30, 80, 150),
 }
 INSTALLED = False
 
@@ -45,35 +57,50 @@ def settings():
             "caps": {k: choice(k + "_tiers", range(len(TRACKS[k][2]) + 1), 3) for k in TRACKS}}
 
 
+def price_at(base, percent):
+    return max(1, (base * percent + 50) // 100)
+
+
 def upgrade_price(track, rank, percent):
-    return max(1, (TRACKS[track][2][rank-1] * percent + 50) // 100)
+    return price_at(TRACKS[track][2][rank-1], percent)
+
+
+def legacy_base(item, track, rank):
+    version = item.get("upgrade_price_version")
+    old = LEGACY_PRICES[track][rank-1]
+    if version == 2:
+        return old
+    if version is None and "upgrade_price_version" not in item:
+        # v1.0–1.1 legacy first tier was twice the v1.2.7 price.
+        return old * 2 if rank == 1 and track != "pawn" else old
+    return None
 
 
 def valid_upgrade_price(item, track, rank):
     price = item.get("price")
     if type(price) is not int:
         return False
-    if price in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}:
-        return True
-    # Honor old advertised tier-one costs, especially locked shared carts.
-    return (rank == 1 and track != "pawn" and "upgrade_price_version" not in item
-            and price in {max(1, (2 * TRACKS[track][2][0] * p + 50) // 100)
-                          for p in PRICE_PERCENTS})
+    if item.get("upgrade_price_version") == PRICE_VERSION:
+        return price in {upgrade_price(track, rank, p) for p in PRICE_PERCENTS}
+    base = legacy_base(item, track, rank)
+    return base is not None and price in {price_at(base, p) for p in PRICE_PERCENTS}
 
 
-def reprice_first_tiers(items):
-    """Migrate only old unsold tier-one offers; never modify purchased rows."""
+def reprice_offers(items):
+    """Migrate only unlocked, unsold offers, retaining their original multiplier."""
     changed = False
     for item in items:
         parsed = parse_offer(item)
-        if not parsed or parsed[0] == "pawn" or parsed[1] != 1 or item.get("sold") or "upgrade_price_version" in item:
+        if not parsed or item.get("sold"):
             continue
         track, rank = parsed
         if item.get("upgrade_track") != track or item.get("upgrade_rank") != rank:
             continue
+        base = legacy_base(item, track, rank)
+        if base is None or type(item.get("price")) is not int:
+            continue
         for percent in PRICE_PERCENTS:
-            old = max(1, (2 * TRACKS[track][2][0] * percent + 50) // 100)
-            if type(item.get("price")) is int and item["price"] == old:
+            if item["price"] == price_at(base, percent):
                 item["price"] = upgrade_price(track, rank, percent)
                 item["upgrade_price_version"] = PRICE_VERSION
                 changed = True
@@ -279,7 +306,7 @@ def resume_offers(run, items, reprice=True):
             bargains.apply_workshop(run, items, levels(run)["workshop"])
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         return False
-    changed = reprice_first_tiers(items) if reprice else False
+    changed = reprice_offers(items) if reprice else False
     items.extend(rows)
     return bool(rows) or changed
 

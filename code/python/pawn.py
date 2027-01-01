@@ -13,6 +13,7 @@ LEVELS = "shop_upgrades_levels"
 BOUND = 1 << 50
 SLOTS = 1 << 16
 NONCES = 1 << 34
+BASE_SALES = 10
 SALES_PER_TIER = 10
 MAX_TIERS = 3
 INSTALLED = False
@@ -22,7 +23,16 @@ SOLO_VIEW = False
 def capacity(run):
     values = run.get(LEVELS)
     level = values.get("pawn", 0) if isinstance(values, dict) else 0
-    return SALES_PER_TIER * min(MAX_TIERS, max(0, level)) if type(level) is int else 0
+    paid = min(MAX_TIERS, max(0, level)) if type(level) is int else 0
+    # Keep the existing explicit Disabled option. Already purchased tiers
+    # remain active if the option is lowered or disabled during a run.
+    try:
+        import mod_events
+        raw = mod_events.options().get("shop-upgrades", {})
+        disabled = isinstance(raw, dict) and str(raw.get("pawn_tiers")) == "0"
+    except (ImportError, AttributeError, TypeError):
+        disabled = False
+    return BASE_SALES + SALES_PER_TIER * paid if paid or not disabled else 0
 
 
 def visit(run):
@@ -34,7 +44,7 @@ def used(run):
     if not isinstance(row, dict) or row.get("visit") != visit(run):
         return 0
     n = row.get("count")
-    return max(0, min(SALES_PER_TIER * MAX_TIERS, n)) if type(n) is int else 0
+    return max(0, min(BASE_SALES + SALES_PER_TIER * MAX_TIERS, n)) if type(n) is int else 0
 
 
 def remaining(run):
@@ -109,7 +119,7 @@ def quotes(run):
 
 def nonce(run, codes):
     """Stale click fails if collection, price/protected status, visit or shared allowance changed."""
-    data = [run.get("started_at"), run.get("tag_seat"), visit(run), used(run),
+    data = [run.get("started_at"), run.get("tag_seat"), visit(run), used(run), capacity(run),
             run.get("pool"), run.get("selected"), run.get("deck_slots"),
             run.get("card_mods"), run.get("faulty"), run.get("guaranteed"),
             run.get("golden_card"), run.get("golden_cards"), run.get("card_marks"), codes]

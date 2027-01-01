@@ -1,21 +1,21 @@
 # Shop Upgrades
 
-A standalone Rogue Duelist 0.2.69 mod for solo and cooperative Tag runs. Adds a **Shop upgrades** button beside the shop's reference buttons.
+A standalone Rogue Duelist mod for solo and cooperative Tag runs. Adds a **Shop upgrades** button beside the shop's reference buttons.
 
 | Upgrade | Each tier | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Tier 5 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Relic Shelf | +1 relic slot | 50 | 200 | 350 | 550 | 800 |
-| Card Display | +2 single-card slots | 30 | 120 | 200 | 300 | 450 |
-| Booster Rack | +1 booster pack | 40 | 160 | 260 | 400 | 600 |
-| Bargain Bin | +1 discounted card/relic slot | 40 | 160 | 280 | — | — |
-| Specialist Counter | +1 archetype-matched single | 55 | 220 | 360 | — | — |
-| Premium Display | +1 Ultra card/rare relic slot | 70 | 280 | 450 | — | — |
-| Reservation Desk | +1 reserved card or pack | 50 | 200 | 350 | — | — |
-| Reroll Pass | 10% off paid rerolls | 50 | 200 | 350 | — | — |
-| Pack Workshop | +1 card per ordinary booster | 70 | 280 | 450 | — | — |
-| Pawn Shop | +10 card sales per shop visit | 30 | 80 | 150 | — | — |
+| Relic Shelf | +1 relic slot | 25 | 100 | 175 | 275 | 400 |
+| Card Display | +2 single-card slots | 15 | 60 | 100 | 150 | 225 |
+| Booster Rack | +1 booster pack | 20 | 80 | 130 | 200 | 300 |
+| Bargain Bin | +1 discounted card/relic slot | 20 | 80 | 140 | — | — |
+| Specialist Counter | +1 archetype-matched single | 28 | 110 | 180 | — | — |
+| Premium Display | +1 Ultra card/rare relic slot | 35 | 140 | 225 | — | — |
+| Reservation Desk | +1 reserved card or pack | 25 | 100 | 175 | — | — |
+| Reroll Pass | 10% off paid rerolls | 25 | 100 | 175 | — | — |
+| Pack Workshop | +1 card per ordinary booster | 35 | 140 | 225 | — | — |
+| Pawn Shop | +10 card sales per shop visit | 15 | 40 | 75 | — | — |
 
-All prices are coins at the default 100% price setting. By default each track has three tiers; tiers four and five are optional for the three original shelves. Upgrades are shared in Tag and persist for the current run, including rerolls and saved checkpoints. On purchase, the mod adds the new slots to the current shop without moving any existing cart indices. Future restocks include the purchased bonuses. One level of each upgrade is sold per stock, with the next tier offered after a reroll or next shop. The additional slots are stocked from available eligible native cards, relics and packs, using the game's filters/rarity and native prices; a depleted eligible pool may offer fewer items.
+All prices are coins at the default 100% price setting (50% of the previous base prices, rounded up). By default each track has three tiers; tiers four and five are optional for the three original shelves. Upgrades are shared in Tag and persist for the current run, including rerolls and saved checkpoints. On purchase, the mod adds the new slots to the current shop without moving any existing cart indices. Future restocks include the purchased bonuses. One level of each upgrade is sold per stock, with the next tier offered after a reroll or next shop. The additional slots are stocked from available eligible native cards, relics and packs, using the game's filters/rarity and native prices; a depleted eligible pool may offer fewer items.
 
 ### New shop services
 
@@ -25,7 +25,7 @@ All prices are coins at the default 100% price setting. By default each track ha
 - **Reservation Desk:** use the lock button on a single or pack to reserve it through rerolls and subsequent shops. Preserves its advertised price and pack contents; buying or releasing it frees capacity. Invalid/over-limit products or products without a compatible stock slot may be released. The count is shared in Tag.
 - **Reroll Pass:** 10%, 20% or 30% off the native paid reroll price. Existing free rerolls remain free.
 - **Pack Workshop:** up to three extra distinct eligible cards in ordinary shop booster packs, drawn from their native pools. Already reserved or X-Rayed packs are frozen; forced/opponent packs, random seeded packs and authored multi-slot pack layouts are excluded. The shop badge shows the added quantity. Opening packs outside the shop is unchanged.
-- **Pawn Shop:** after buying the first tier, open Sell cards on the upgrade. Browse card artwork in a responsive gallery, search or sort spare physical copies by name, quantity or sale value, select several cards (including multiple copies), adjust quantities with the minus button, and confirm the combined coin total. Selection persists across search, sort and pages. Sales run one at a time through the native game, stopping if the shared shop state or eligibility changes; already confirmed sales remain permanent. Receive 3 coins (5 for Ultra Rares), with 10/20/30 sales per shop visit. Previously sold cards still count toward the expanded limit. Rerolls and reloading do not reset the limit. Active and saved deck cards, signature cards, golden cards, misprints and starred favourites (Marked Yes) cannot be sold. All copies of a starred card are protected; cards marked No are still eligible if otherwise spare. In Tag both players share the allowance and coins, but only sell their own spare copies. Selling permanently removes that copy; locked checkout, active trade, pending choices and a full wallet block sales.
+- **Pawn Shop:** open Sell cards from the first shop, no purchase required. Browse card artwork in a responsive gallery, search or sort spare physical copies by name, quantity or sale value, select several cards (including multiple copies), adjust quantities with the minus button, and confirm the combined coin total. Selection persists across search, sort and pages. Sales run one at a time through the native game, stopping if the shared shop state or eligibility changes; already confirmed sales remain permanent. Receive 3 coins (5 for Ultra Rares), with 10 sales free per shop visit, increasing to 20/30/40 with paid upgrades. Previously sold cards still count toward the expanded limit. Rerolls and reloading do not reset the limit. Active and saved deck cards, signature cards, golden cards, misprints and starred favourites (Marked Yes) cannot be sold. All copies of a starred card are protected; cards marked No are still eligible if otherwise spare. In Tag both players share the allowance and coins, but only sell their own spare copies. Selling permanently removes that copy; locked checkout, active trade, pending choices and a full wallet block sales.
 
 ### Installation and automatic updates
 
@@ -35,7 +35,7 @@ Push a version tag matching `mod.json` (for example, `v1.0.0`) to run the regres
 
 ### Mod options
 
-Open **Options…** beside Shop Upgrades in the game's Mods menu. Choose a global upgrade price multiplier (25%, 50%, 75%, 100%, 125%, 150% or 200%) and a separate maximum for each shelf (disabled or 1–5 tiers for the original shelves; disabled or 1–3 for new services). Existing purchased tiers never disappear if the limit is lowered. Newly stocked offers use the selected settings, while already stocked offers retain their advertised prices. Upgrading to 1.1.1 halves previously stocked unsold Tier 1 prices when reopening a shop without a pending shared cart or lock; existing selections retain their advertised prices. Restart the game to apply changes. Both Tag players must use matching options.
+Open **Options…** beside Shop Upgrades in the game's Mods menu. Choose a global upgrade price multiplier (25%, 50%, 75%, 100%, 125%, 150% or 200%) and a separate maximum for each shelf (disabled or 1–5 tiers for the original shelves; disabled or 1–3 for new services). Existing purchased tiers never disappear if the limit is lowered. Newly stocked offers use the selected settings, while already stocked offers retain their advertised prices. In v1.2.8 all base prices are halved; if you previously set 50%, select 100% to keep that balance. On reopening a saved shop, uncommitted unsold upgrades migrate to the lower prices using their originally advertised multiplier. Locked or selected Tag carts retain advertised prices. Pawn Shop Disabled still prevents new access and upgrades; existing purchased tiers remain. Restart the game to apply changes. Both Tag players must use matching options.
 
 ### How to buy
 1. Install the ZIP using the game's Mods menu, trust the code, enable and restart. Both Tag players need the same version enabled and in the same mod order.
@@ -48,5 +48,5 @@ Reopening a saved shop that predates the mod adds missing eligible upgrade offer
 ### Source and tests
 - Python wraps the native mod-item purchase and Tag shared-state sync/view only after checking their interfaces. Normal coin debit, cart approvals, sold flags, save and checkpoint are native.
 - JavaScript builds a small popup and uses native shop cart handlers. No direct guest network requests or alternate purchase endpoints.
-- Run tests with `python tests/test_upgrades.py` and `node tests/test_ui.mjs`. With Chromium or Edge available, `node tests/test_shop_browser.cjs` checks the popup and cart interaction; the reservation browser regression checks native solo and Tag lock controls. Native integration was tested locally using installed 0.2.69 campaign modules with Relic Atlas, Tag Teamwork, Tag First Vote and Tag Packet Compact; no live multiplayer room was joined or game files modified.
+- Run tests with `python tests/test_upgrades.py` and `node tests/test_ui.mjs`. With Chromium or Edge available, `node tests/test_shop_browser.cjs` checks the popup and cart interaction; the reservation browser regression checks native solo and Tag lock controls. Previously tested with Relic Atlas, Tag Teamwork, Tag First Vote and Tag Packet Compact. The v1.2.8 pricing and Pawn Shop changes were tested against native 0.2.74 Solo and Tag campaign modules in disposable fixtures, not the live relay. No game files or real saves were modified.
 - Run `./build.ps1` to build an installable ZIP. Only the manifest, README and runtime code are packaged. Tests and build files are not shipped.

@@ -2,11 +2,19 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.8",
+      "date": "2027-01-01",
+      "notes": [
+        "Pawn Shop opens by default with 10 card sales per shop visit. Purchased tiers add 10 more each (20/30/40 total); existing purchases and usage are preserved, rerolls never reset sales, and all protections remain.",
+        "All upgrade base prices reduced by 50% (half coins rounded up). The existing price multiplier applies to the new baseline; set 100% for the former 50% balance. Uncommitted unsold upgrade offers migrate without touching paid purchases or locked Tag carts."
+      ]
+    },
     {
       "version": "1.2.7",
       "date": "2026-12-28",
@@ -135,7 +143,7 @@
           "label": "200%"
         }
       ],
-      "hint": "Relative coin prices. Existing offers retain their displayed prices; new stock uses this setting."
+      "hint": "Relative to the new half-price baseline. At 100%, upgrades cost the former 50% prices. Newly stocked offers use this setting."
     },
     {
       "id": "relic_tiers",
@@ -409,7 +417,7 @@
           "label": "3"
         }
       ],
-      "hint": "New stock respects this limit. Purchased tiers are kept. Both Tag players need matching options."
+      "hint": "10 free card sales per shop visit when enabled; each paid tier adds 10. Disabled blocks new access and upgrades, but purchased tiers are kept. Both Tag players need matching options."
     }
   ]
 }

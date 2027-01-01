@@ -38,7 +38,7 @@ class Upgrades(unittest.TestCase):
             run={"stage":"shop","shop":[old],su.LEVELS:{"relic":4}}
             self.assertTrue(su.resume_offers(run,run["shop"]))
             self.assertIs(run["shop"][0],old)
-            self.assertEqual([(su.parse_offer(x),x["price"]) for x in run["shop"][1:]],[(("relic",5),400),(("pack",1),20)]+[((k,1),su.upgrade_price(k,1,50)) for k in su.TRACKS if k not in ("relic","single","pack")])
+            self.assertEqual([(su.parse_offer(x),x["price"]) for x in run["shop"][1:]],[(("relic",5),200),(("pack",1),10)]+[((k,1),su.upgrade_price(k,1,50)) for k in su.TRACKS if k not in ("relic","single","pack")])
             self.assertFalse(su.resume_offers(run,run["shop"]))
             run["shop"][1]["sold"]=True
             self.assertFalse(su.resume_offers(run,run["shop"]))
@@ -46,28 +46,46 @@ class Upgrades(unittest.TestCase):
             run["stage"]="draft"
             self.assertFalse(su.resume_offers(run,[]))
 
-    def test_first_tier_prices_and_legacy_migration(self):
-        expected={"relic":50,"single":30,"pack":40,"bargain":40,"specialist":55,"premium":70,"reservation":50,"reroll":50,"workshop":70,"pawn":30}
+    def test_all_prices_and_legacy_migration(self):
+        expected={"relic":25,"single":15,"pack":20,"bargain":20,"specialist":28,"premium":35,"reservation":25,"reroll":25,"workshop":35,"pawn":15}
         self.assertEqual({k:su.upgrade_price(k,1,100) for k in su.TRACKS},expected)
-        for percent in su.PRICE_PERCENTS:
-            new=[su.offer(k,1,{"percent":percent,"caps":dict.fromkeys(su.TRACKS,3)}) for k in su.TRACKS if k!="pawn"]
-            old=[{**x,"price":(2*expected[k]*percent+50)//100} for k,x in zip((k for k in su.TRACKS if k!="pawn"),new)]
-            for x in old:x.pop("upgrade_price_version")
-            sold={**old[0],"sold":True}
-            later=su.offer("relic",2)
-            stock=[{"kind":"single","id":123,"price":30},*old,sold,later]
-            original_ids=[x["id"] for x in stock]
-            self.assertTrue(all(su.valid_upgrade_price(x,x["upgrade_track"],1) for x in old))
-            self.assertTrue(su.reprice_first_tiers(stock))
-            self.assertEqual([x["id"] for x in stock],original_ids)
-            self.assertEqual([x["price"] for x in old],[x["price"] for x in new])
-            self.assertEqual(sold["price"],(2*expected["relic"]*percent+50)//100)
-            self.assertEqual(later["price"],200)
-            self.assertFalse(su.reprice_first_tiers(stock))
+        for k, (_,_,prices,_) in su.TRACKS.items():
+            for rank,base in enumerate(prices,1):
+                old_base=su.LEGACY_PRICES[k][rank-1]
+                self.assertEqual(base,(old_base+1)//2)
+                self.assertEqual(su.upgrade_price(k,rank,100),su.price_at(old_base,50))
+                for percent in su.PRICE_PERCENTS:
+                    config={"percent":percent,"caps":dict.fromkeys(su.TRACKS,3)}
+                    new=su.offer(k,rank,config)
+                    legacy={**new,"price":su.price_at(old_base,percent),"upgrade_price_version":2}
+                    oldest={**legacy,"price":su.price_at(old_base*(2 if rank==1 and k!="pawn" else 1),percent)}
+                    oldest.pop("upgrade_price_version")
+                    sold={**legacy,"sold":True}
+                    stock=[{"kind":"single","id":123,"price":30},legacy,oldest,sold,new.copy()]
+                    original_ids=[x["id"] for x in stock]
+                    self.assertTrue(su.valid_upgrade_price(legacy,k,rank))
+                    self.assertTrue(su.valid_upgrade_price(oldest,k,rank))
+                    self.assertTrue(su.reprice_offers(stock))
+                    self.assertEqual([x["id"] for x in stock],original_ids)
+                    self.assertEqual(legacy,new)
+                    self.assertEqual(oldest,new)
+                    self.assertEqual(sold["price"],su.price_at(old_base,percent))
+                    self.assertEqual(sold["upgrade_price_version"],2)
+                    self.assertFalse(su.reprice_offers(stock))
         malformed={**su.offer("relic",1),"price":200}
         self.assertFalse(su.valid_upgrade_price(malformed,"relic",1))
         malformed.pop("upgrade_price_version")
         self.assertTrue(su.valid_upgrade_price(malformed,"relic",1))
+
+    def test_saved_cart_price_lock(self):
+        with patch.object(su,"INSTALLED",True),patch.object(su,"ensure_runtime"),patch.object(su,"missing_offers",return_value=[]):
+            original={**su.offer("relic",2),"price":200,"upgrade_price_version":2}
+            run={"stage":"shop","shop":[original.copy()],su.LEVELS:{"relic":1}}
+            self.assertFalse(su.resume_offers(run,run["shop"],reprice=False))
+            self.assertEqual(run["shop"],[original])
+            self.assertTrue(su.resume_offers(run,run["shop"],reprice=True))
+            self.assertEqual(run["shop"][0]["price"],100)
+            self.assertEqual(run["shop"][0]["upgrade_price_version"],3)
 
     def test_pawn_protected_copies_and_visit_limit(self):
         pawn=su.pawn
@@ -82,7 +100,7 @@ class Upgrades(unittest.TestCase):
                "pool":[1,2,3,4,5,6,7]+[1]*12,"selected":[1],
                "deck_slots":[[[3,4]],None,None],"card_mods":{"4":[5,5]},
                "guaranteed":[6],"golden_cards":[7],"new_cards_from":8,
-               su.LEVELS:{"pawn":1}}
+               su.LEVELS:{"pawn":0}}
             q=pawn.view(r);self.assertEqual(q["codes"][:7],"3050000")
             self.assertEqual(q["remaining"],10)
             original=r["pool"][:]
@@ -135,21 +153,31 @@ class Upgrades(unittest.TestCase):
             r["card_marks"]="invalid"
             self.assertFalse(pawn.view(r)["ready"])
 
-    def test_pawn_double_allowance_saved_usage_and_max_tier(self):
+    def test_pawn_free_allowance_saved_usage_and_max_tier(self):
         pawn=su.pawn
         for tier in range(4):
             run={"stage":"shop","loop":2,"round":4,su.LEVELS:{"pawn":tier},
                  pawn.COUNTER:{"visit":[2,4],"count":5}}
-            self.assertEqual(pawn.capacity(run),tier*10)
-            self.assertEqual(pawn.remaining(run),max(0,tier*10-5))
+            self.assertEqual(pawn.capacity(run),10+tier*10)
+            self.assertEqual(pawn.remaining(run),10+tier*10-5)
         run[su.LEVELS]["pawn"]=3
-        for sold in range(31):
+        for sold in range(41):
             run[pawn.COUNTER]["count"]=sold
-            self.assertEqual(pawn.remaining(run),30-sold)
+            self.assertEqual(pawn.remaining(run),40-sold)
         run["shop_rerolls"]=10
         self.assertEqual(pawn.remaining(run),0)
         run["round"]+=1
-        self.assertEqual(pawn.remaining(run),30)
+        self.assertEqual(pawn.remaining(run),40)
+
+    def test_pawn_disabled_and_existing_purchases(self):
+        pawn=su.pawn
+        with patch.dict(sys.modules,{"mod_events":SimpleNamespace(options=lambda:{"shop-upgrades":{"pawn_tiers":"0"}})}):
+            self.assertEqual(pawn.capacity({}),0)
+            self.assertEqual(pawn.capacity({su.LEVELS:{"pawn":1}}),20)
+        run={"round":1,pawn.COUNTER:{"visit":[0,1],"count":9}}
+        self.assertEqual(pawn.remaining(run),1)
+        run[su.LEVELS]={"pawn":1}
+        self.assertEqual(pawn.remaining(run),11)
 
     def test_late_tag_command_wrappers_restore_missing_offers(self):
         class TagCampaign:
