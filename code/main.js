@@ -74,6 +74,7 @@ export async function loadCardRegistry(doc,fetchImpl=globalThis.fetch,importImpl
  }catch{return null}
 }
 export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
+  const stopReleaseLink=installGithubReleaseLink(doc);
  let popup=null,lastKey="",scheduled=false,timer=null,pending=new Map(),previousRun="",helpTrack=null,pawnOpen=false,pawnSearch="",pawnSort="name",pawnPage=0,pawnSelected=new Set(),pawnNonce=null,pawnBatch=null,pawnNotice="",pawnCardsRef=null,nativeCardImages=null,registryRequest=null;
  const style=doc.createElement("style");
  style.textContent=`
@@ -425,7 +426,7 @@ export function install(api,doc=document,getRegistry=()=>loadCardRegistry(doc)){
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(scan)}}
  const observer=new MutationObserver(records=>{if(records.some(r=>!popup||!popup.contains(r.target)))schedule()});
  observer.observe(doc.body,{childList:true,subtree:true});schedule();
- const cleanup=()=>{cleanupReservation();observer.disconnect();if(timer)clearInterval(timer);if(popup?.open)popup.close();popup?.remove();doc.querySelectorAll("[data-su-stock-label]").forEach(x=>x.remove());style.remove()};
+ const cleanup=()=>{stopReleaseLink();cleanupReservation();observer.disconnect();if(timer)clearInterval(timer);if(popup?.open)popup.close();popup?.remove();doc.querySelectorAll("[data-su-stock-label]").forEach(x=>x.remove());style.remove()};
  addEventListener("pagehide",cleanup,{once:true});return cleanup;
 }
 export default install;
@@ -473,4 +474,90 @@ export function installReservation(api,doc=document){
  function schedule(){if(!scheduled&&!disposed){scheduled=true;queueMicrotask(scan)}}
  const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true});schedule();
  return ()=>{disposed=true;observer.disconnect();style.remove();for(const x of doc.querySelectorAll(`[${FLAG}],[${LABEL}]`))x.remove();for(const x of doc.querySelectorAll(`[${MARK}],[${ACTIVE}]`)){x.removeAttribute(MARK);x.removeAttribute(ACTIVE)}};
+}
+/* Mod-menu share link (UI only; no automatic clipboard or network access). */
+export function installGithubReleaseLink(doc=globalThis.document) {
+  const id="shop-upgrades", repository="https://github.com/gigabit101/ShopUpgrades";
+  const link=repository.replace(/\/+$/,"")+"/releases/latest";
+  const noop=()=>{};
+  if(!doc?.body||!doc.querySelectorAll||!doc.createElement)return noop;
+  const view=doc.defaultView||globalThis;
+  const Observer=view.MutationObserver;
+  if(typeof Observer!=="function")return noop;
+  const toggleSelector='.mod-manager [data-mod-do="auto-update"][data-mod="'+id+'"]';
+  const controlSelector='[data-gigabit-copy-release="'+id+'"]';
+  let stopped=false;
+  function add(toggle){
+    const row=toggle.closest(".mod-update");
+    if(!row||row.querySelector(controlSelector))return;
+    const group=doc.createElement("span");
+    group.setAttribute("data-gigabit-copy-release",id);
+    group.setAttribute("data-no-i18n","");
+    group.style.cssText="display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;margin-inline-start:6px;vertical-align:middle";
+    const button=doc.createElement("button");
+    button.type="button";
+    button.textContent="Copy GitHub link";
+    button.title=link;
+    button.setAttribute("aria-label","Copy GitHub link for "+"Shop Upgrades");
+    button.style.cssText="max-width:100%;white-space:normal;overflow-wrap:anywhere";
+    const status=doc.createElement("span");
+    status.className="mod-update-note";
+    status.setAttribute("role","status");
+    status.hidden=true;
+    const manual=doc.createElement("input");
+    manual.type="text";
+    manual.readOnly=true;
+    manual.value=link;
+    manual.hidden=true;
+    manual.setAttribute("aria-label","GitHub release link");
+    manual.style.cssText="flex:1 0 100%;max-width:100%;min-width:0;box-sizing:border-box";
+    manual.addEventListener("click",()=>manual.select());
+    button.addEventListener("click",async event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      manual.hidden=true;
+      status.hidden=true;
+      try {
+        await view.navigator.clipboard.writeText(link);
+        if(stopped||!group.isConnected)return;
+        status.textContent="Copied!";
+      } catch {
+        if(stopped||!group.isConnected)return;
+        status.textContent="Copy this link:";
+        manual.hidden=false;
+        manual.focus();
+        manual.select();
+      }
+      status.hidden=false;
+    });
+    group.append(button,status,manual);
+    toggle.after(group);
+  }
+  function inspect(node){
+    if(stopped||!node||!node.querySelectorAll)return;
+    if(node.matches?.(toggleSelector))add(node);
+    for(const toggle of node.querySelectorAll(toggleSelector))add(toggle);
+  }
+  const observer=new Observer(records=>{
+    for(const record of records){
+      // Native menu rerenders replace the row or button. Ignore unrelated
+      // game mutations and never scan the full duel/shop on each update.
+      if(record.target.nodeType===1&&record.target.closest?.(".mod-update")){
+        inspect(record.target.closest(".mod-update"));
+      }
+      for(const node of record.addedNodes)if(node.nodeType===1)inspect(node);
+    }
+  });
+  const host=doc.getElementById?.("modal")||doc.body;
+  observer.observe(host,{childList:true,subtree:true});
+  inspect(host);
+  function cleanup(){
+    if(stopped)return;
+    stopped=true;
+    observer.disconnect();
+    view.removeEventListener?.("pagehide",cleanup);
+    for(const node of doc.querySelectorAll(controlSelector))node.remove();
+  }
+  view.addEventListener?.("pagehide",cleanup,{once:true});
+  return cleanup;
 }

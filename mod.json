@@ -2,11 +2,18 @@
   "format": 1,
   "id": "shop-upgrades",
   "name": "Shop Upgrades",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "author": "Gigabit101",
   "description": "Ten permanent, configurable shop upgrades for solo and cooperative Tag. Expand shelves, reserve stock, sell spare cards, improve boosters, and customise the shop.",
   "separateSave": true,
   "changelog": [
+    {
+      "version": "1.2.9",
+      "date": "2027-01-01",
+      "notes": [
+        "Add a Copy GitHub link button to the Mods menu, with a selectable URL fallback if clipboard access is unavailable. UI only; no gameplay or save changes."
+      ]
+    },
     {
       "version": "1.2.8",
       "date": "2027-01-01",

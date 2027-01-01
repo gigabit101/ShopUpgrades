@@ -48,6 +48,8 @@ jobs:
           node tests/test_shop_browser.cjs
           node tests/test_reservation_browser.cjs code/main.js
 
+          node tests/test_release_link_browser.cjs
+
       - name: Build installable mod
         shell: pwsh
         run: ./build.ps1

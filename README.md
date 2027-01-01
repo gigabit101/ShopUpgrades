@@ -50,3 +50,5 @@ Reopening a saved shop that predates the mod adds missing eligible upgrade offer
 - JavaScript builds a small popup and uses native shop cart handlers. No direct guest network requests or alternate purchase endpoints.
 - Run tests with `python tests/test_upgrades.py` and `node tests/test_ui.mjs`. With Chromium or Edge available, `node tests/test_shop_browser.cjs` checks the popup and cart interaction; the reservation browser regression checks native solo and Tag lock controls. Previously tested with Relic Atlas, Tag Teamwork, Tag First Vote and Tag Packet Compact. The v1.2.8 pricing and Pawn Shop changes were tested against native 0.2.74 Solo and Tag campaign modules in disposable fixtures, not the live relay. No game files or real saves were modified.
 - Run `./build.ps1` to build an installable ZIP. Only the manifest, README and runtime code are packaged. Tests and build files are not shipped.
+
+In the Mods menu, **Copy GitHub link** copies this mod’s latest GitHub release URL. If the clipboard is unavailable, select and copy the displayed link manually.
